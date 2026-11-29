@@ -1,0 +1,102 @@
+{
+ "source": "hf",
+ "device": {
+  "device": "cpu",
+  "amp_dtype": "torch.float16",
+  "compiled": false,
+  "torch": "2.15.0+cu132"
+ },
+ "params": {
+  "total": 3818397,
+  "routed_experts": 3342336
+ },
+ "windows": 40,
+ "steps_per_epoch": 10,
+ "modality_token_share": {
+  "AUDIO": 0.12436334866241408,
+  "CONTROL": 0.12708302427928597,
+  "IMAGE": 0.1943331849873906,
+  "LIDAR": 0.14958215892795332,
+  "TEXT": 0.3255204470157741,
+  "VIDEO": 0.07911783612718191
+ },
+ "ce_before": {
+  "train": {
+   "all": 5.676578044891357,
+   "by_modality": {
+    "TEXT": 5.682180404663086,
+    "IMAGE": 5.677969455718994,
+    "VIDEO": 5.649392127990723,
+    "AUDIO": 5.6721272468566895,
+    "LIDAR": 5.675389766693115,
+    "CONTROL": 5.6865057945251465
+   }
+  },
+  "heldout": {
+   "all": 5.683281421661377,
+   "by_modality": {
+    "TEXT": 5.6906819343566895,
+    "IMAGE": 5.677978515625,
+    "VIDEO": 5.639320373535156,
+    "AUDIO": 5.678628444671631,
+    "LIDAR": 5.673164367675781
+   }
+  }
+ },
+ "train_seconds_this_call": 133.77312588691711,
+ "ce_after": {
+  "train": {
+   "all": 4.736647605895996,
+   "by_modality": {
+    "TEXT": 3.829282522201538,
+    "IMAGE": 5.715005874633789,
+    "VIDEO": 5.483286380767822,
+    "AUDIO": 4.848169803619385,
+    "LIDAR": 3.3591806888580322,
+    "CONTROL": 6.175580978393555
+   }
+  },
+  "heldout": {
+   "all": 4.4829511642456055,
+   "by_modality": {
+    "TEXT": 3.8015952110290527,
+    "IMAGE": 5.824806213378906,
+    "VIDEO": 5.999030590057373,
+    "AUDIO": 4.824240207672119,
+    "LIDAR": 3.303025245666504
+   }
+  }
+ },
+ "steps": 30,
+ "skipped_nonfinite": 0,
+ "loss_by_epoch": {
+  "1": 7.852931785583496,
+  "2": 9.167619705200195,
+  "3": 9.808803749084472
+ },
+ "eval_loss_rows": [
+  {
+   "step": 0,
+   "loss": 12.074836730957031,
+   "batches": 2
+  },
+  {
+   "step": 10,
+   "loss": 6.652753591537476,
+   "batches": 2
+  },
+  {
+   "step": 20,
+   "loss": 10.51619815826416,
+   "batches": 2
+  },
+  {
+   "step": 30,
+   "loss": 9.07127332687378,
+   "batches": 2
+  }
+ ],
+ "peak_rss_mb": 1686.06640625,
+ "checkpoint_reload_matches": true,
+ "generate_returns_tokens": true
+}

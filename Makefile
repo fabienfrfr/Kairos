@@ -79,11 +79,17 @@ mapper-lean: ## Export project structure to JSON, excluding scripts/tests/docs
 fetch-datasets: ## Download keep-it-simple and keep-it-simple-multimodal to data/ (needs access to huggingface.co)
 	uv run python scripts/fetch_datasets.py
 
+train: ## Real multimodal training from the datasets branch, no push (NAME=real_01 ARGS="--set data.batch_size=32"); see docs/TRAINING.md
+	uv run $(UV_TORCH_EXTRA) kairos pretrain configs/pretrain_real.yaml --no-push --name $(or $(NAME),real_01) $(ARGS)
+
+eval-checkpoint: ## Plain CE per modality of a checkpoint on real rows (CKPT=checkpoints/kairos-multimodal/real_01/checkpoints/last.pt)
+	uv run python scripts/check_pretraining_readiness.py eval --source hf --spec configs/pretrain_real.yaml --config configs/pretrain_real.yaml --checkpoint $(CKPT) --out eval_$(notdir $(CKPT)).json
+
 sample-pretrain: ## Small multimodal sample run on the local datasets (run fetch-datasets first)
 	uv run $(UV_TORCH_EXTRA) kairos pretrain configs/pretrain_sample.yaml --no-push --name sample
 
-datasets-branch: ## Create or update a GitHub branch with both Hub datasets (BRANCH=datasets REMOTE=<url, default origin> TEXT_ROWS=<all>)
-	uv run python scripts/mirror_datasets_to_github.py --out .datasets-branch --push --branch $(or $(BRANCH),datasets) $(if $(REMOTE),--remote $(REMOTE),) $(if $(TEXT_ROWS),--text-rows $(TEXT_ROWS),)
+datasets-branch: ## Create or update a GitHub branch with both Hub datasets (BRANCH=datasets REMOTE=<url, default origin> TEXT_ROWS=<all> MAX_FILE_MB=90)
+	uv run python scripts/mirror_datasets_to_github.py --out .datasets-branch --push --branch $(or $(BRANCH),datasets) $(if $(REMOTE),--remote $(REMOTE),) $(if $(TEXT_ROWS),--text-rows $(TEXT_ROWS),) $(if $(MAX_FILE_MB),--max-file-mb $(MAX_FILE_MB),)
 
 mirror-datasets: ## Like datasets-branch but only commits locally in OUT (OUT=../kairos-data TEXT_ROWS=20000); see docs/experiments/share_datasets.md
 	uv run python scripts/mirror_datasets_to_github.py --out $(or $(OUT),../kairos-data) --text-rows $(or $(TEXT_ROWS),20000)

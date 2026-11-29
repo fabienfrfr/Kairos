@@ -30,6 +30,7 @@ Bit-exactness is not claimed across other hardware, thread counts or torch versi
 | Curriculum vs none (1800 steps) | `... curriculum` | 4 | 207 s | `results/curriculum.jsonl` | Results, curriculum | §13 |
 | Same three at the tuned rate 8e-3 | `... flow --lr 0.008`, `... heldout --lr 0.008`, `... curriculum --lr 0.008` | 12 + 12 + 4 | 200-230 s / 115 s / 195 s | `results/*_lr0.008.jsonl` | Results, objective and curriculum | §11c, §13 |
 | Pretraining readiness on dataset-schema rows (4 learning rates; GPU continuation in `rtx_quickstart.md`) | `python scripts/check_pretraining_readiness.py train --per-modality 14 --lr 0.008` | 1 per rate | 200 s | `results/pretraining_readiness_lr*.json` | not in the paper | `pretraining_readiness.md` |
+| Training start on real rows (2 learning rates) | `python scripts/check_pretraining_readiness.py train --source hf --max-per-modality 10 --batch-size 4 --lr 0.008` | 1 per rate | 230 s | `results/pretraining_real_lr*.json`, `results/pretraining_real_tokens_*.json` (`... data --source hf --out`) | Results, readiness | `pretraining_readiness.md` |
 | Optimizer and noise sampling | `python scripts/run_training_algorithms.py sweep`, then `final` | 42 + 20 | 80 s / 207 s | `results/training_algorithms.jsonl` | Results, training algorithm | `training_algorithms.md` |
 
 (`...` is `python scripts/run_convergence_experiments.py`.) Add `--budget-s 250` to stop starting runs before the 300 s

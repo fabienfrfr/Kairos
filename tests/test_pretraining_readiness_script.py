@@ -1,4 +1,5 @@
 import importlib.util
+import json
 import sys
 from pathlib import Path
 
@@ -60,7 +61,7 @@ def test_sample_config_is_consistent_with_the_scripts_and_builds():
 
     cfg = yaml.safe_load((_ROOT / "configs" / "pretrain_sample.yaml").read_text())
     KairosConfig(**_model_kwargs(cfg["model"]))
-    assert DataConfig(**cfg["data"]).modality_scale_factors == readiness.DEFAULT_SCALE_FACTORS
+    assert DataConfig(**cfg["data"]).modality_scale_factors == readiness.REAL_SCALE_FACTORS
     assert TrainConfig(**cfg["train"]).lr == pytest.approx(0.008)
     dirs = fetch.local_dirs(Path("data"))
     assert {k: Path(cfg["hf_data"][k]) for k in fetch.REPOS} == dirs
@@ -94,6 +95,10 @@ def _args(**kw):
         "multimodal_repo": None,
         "batch_sizes": "1",
         "steps": 1,
+        "config": None,
+        "checkpoint": None,
+        "eval_batches": 2,
+        "out": None,
     }
     return argparse.Namespace(**{**base, **kw})
 
@@ -147,3 +152,22 @@ def test_bench_times_a_step_and_reports_finite_loss(tmp_path):
         and result["tokens_per_sec"] > 0
         and result["peak_cuda_mb"] is None
     )
+
+
+def test_real_data_results_reproduce_the_numbers_quoted_in_the_paper():
+    results = _ROOT / "docs" / "experiments" / "results"
+    tex = (_ROOT / "docs" / "paper" / "kairos_paper.tex").read_text(encoding="utf-8")
+    for name in ("default", "real"):
+        stats = json.loads((results / f"pretraining_real_tokens_{name}.json").read_text())["stats"]
+        for key, row in stats.items():
+            cell = (
+                f"{round(row['tokens_per_example']):,}".replace(",", "\\,")
+                + f" ({row['windows'] / row['examples']:.1f})"
+            )
+            assert cell in tex, (name, key, cell)
+    for lr in ("0.003", "0.008"):
+        data = json.loads((results / f"pretraining_real_lr{lr}.json").read_text())
+        before, after = data["ce_before"]["heldout"]["all"], data["ce_after"]["heldout"]["all"]
+        assert f"{before:.3f} $\\to$ {after:.3f}" in tex, lr
+        held = data["ce_after"]["heldout"]["by_modality"]
+        assert f"{held['IMAGE']:.2f}" in tex and f"{held['VIDEO']:.2f}" in tex, lr

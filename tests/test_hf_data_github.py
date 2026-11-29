@@ -79,3 +79,18 @@ def test_github_sample_config_points_at_the_branch_and_matches_the_local_one():
     local = yaml.safe_load((root / "pretrain_sample.yaml").read_text())
     assert github["hf_data"]["github"].endswith("@datasets")
     assert {k: v for k, v in github.items() if k != "hf_data"} == {k: v for k, v in local.items() if k != "hf_data"}
+
+
+def test_text_shuffle_draws_a_random_sample_instead_of_the_first_rows(tmp_path):
+    archive = _zip_with_datasets(tmp_path)
+    base = {
+        "archive_url": archive.as_uri(),
+        "cache_dir": str(tmp_path / "cache"),
+        "text_pct": 20,
+        "eval_pct": 0.0,
+        "seed": 0,
+    }
+    head = [r["text"] for r in hf_data.load_hf_examples(base)[0] if r["modality"] == "text"]
+    mixed = [r["text"] for r in hf_data.load_hf_examples({**base, "text_shuffle": True})[0] if r["modality"] == "text"]
+    assert len(head) == len(mixed) == 6
+    assert sorted(head) != sorted(mixed) and set(mixed) <= {f"Q: text {i}" for i in range(30)}

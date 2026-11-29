@@ -80,7 +80,8 @@ unseeded single runs, closes with more steps or more diverse data, reverses when
 frozen, and does not replicate across five seeded runs.
 \textbf{Conclusions:} These checks suggest that the implementation optimizes; they say
 nothing about generalization, multimodal training or comparison with existing models, which
-a planned pretraining run is meant to address. The Discussion sizes a 200M-total/25M-active
+a planned pretraining run is meant to address. A 30-step start on the real multimodal data shows that the pipeline trains on every
+modality and that one example spans three to five context windows at the default settings; it is not a convergence result. The Discussion sizes a 200M-total/25M-active
 target analytically; none of its throughput figures is measured.
 \end{abstract}
 
@@ -148,6 +149,8 @@ are planned and not reported (\S\ref{sec:future}).
   \item A convergence study at tiny scale (\S\ref{sec:ablations}, \S\ref{sec:flowarms}) with seeded
         multi-seed statistics for codec, attention and training-objective choices and single-run sweeps for
         seven further factors.
+  \item A readiness audit of the real pretraining datasets (\S\ref{sec:readiness}): tokens per example against the context
+        window, and a 30-step start of training with plain cross-entropy per modality.
   \item A worked correlation-versus-causation case
         (\S\ref{sec:qkv-sharing}): a clear single-run effect that does not
         survive three controls or a seeded replication, and a recommendation to report
@@ -868,6 +871,70 @@ study): min.\ loss $7.512$ without the gate, $7.453$ with the previous batch's
 state only, $7.423$ with a random bank, and final loss $12.927$, $12.893$ and
 $9.752$. Twelve steps cannot separate the variants; we draw no conclusion.
 
+\subsection{Readiness for pretraining on the real datasets}\label{sec:readiness}
+
+The datasets named in \S\ref{sec:future} were audited and used for a first, very short training start. This is not a convergence
+result: it checks that the pipeline trains on every modality, measures how much context one example needs, and gives a first
+look at per-modality learning. Everything runs on one CPU core with the 3.8M-parameter model of the pretraining configuration.
+
+\paragraph{Data audit.} \texttt{keep-it-simple-multimodal}~\citep{keepitsimplemm2026} has 6{,}336 rows with 32$\times$32 images,
+1\,s of audio at 8\,kHz, 6-frame 16$\times$16 video clips, 300-point lidar scans and 1\,024-sample control clips; the text comes from
+\texttt{keep-it-simple}~\citep{keepitsimple2026} (a random 1\% sample of 6{,}406 rows is used). Table~\ref{tab:realtokens} gives the
+tokens one example needs at the context of 1\,024 tokens.
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{lrrr}
+\toprule
+Modality & Rows & Default scale factors & Adjusted scale factors \\
+\midrule
+Text & --- & 1\,310 (1.9) & 1\,310 (1.9) \\
+Image + caption & 4\,500 & 3\,256 (4.0) & 936 (1.2) \\
+Audio + caption & 270 & 4\,051 (4.0) & 551 (1.0) \\
+Video + caption & 250 & 4\,863 (5.0) & 471 (1.0) \\
+Lidar & 216 & 2\,412 (3.0) & 605 (1.0) \\
+Control & 1\,100 & 1\,171 (2.0) & 659 (1.0) \\
+\bottomrule
+\end{tabular}
+\caption{Tokens per example (windows of 1\,024 tokens per example in parentheses) on 200 real rows per modality, at the default
+tokenizer scale factors and at the adjusted ones (image 2, video 4, lidar 4, audio 32, control 8;
+\nolinkurl{docs/experiments/results/pretraining_real_tokens_*.json}).}
+\label{tab:realtokens}
+\end{table}
+
+At the default factors one image, clip, scan or sound is cut into three to five windows that do not see each other, so the
+adjusted factors, which trade resolution for context, are needed to give a whole example to the model.
+
+\paragraph{Start of training.} Table~\ref{tab:realstart} reports 30 optimizer steps (batch 4, the three curriculum stages of 10
+steps, about 230\,s on one core) on 10 rows per modality, with the plain cross-entropy measured on the datasets' own evaluation
+rows. No batch was non-finite, a checkpoint reloaded exactly and generation ran. The cross-entropy falls from the
+initial value $\ln 290\approx5.67$ for text, lidar and audio. On the held-out rows image and video end above it at both learning
+rates (image $5.68$ and $5.82$, video $5.91$ and $6.00$ at $3\times10^{-3}$ and $8\times10^{-3}$) and control, which has no held-out
+rows in this sample, ends above it on the training windows; on the 40 training windows image and video change little. With 30
+steps this says only that the model first fits the byte distribution of text, not whether the other modalities are learnable. Of the two rates, $8\times10^{-3}$ lowers the held-out cross-entropy more.
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{lrrrrrrr}
+\toprule
+ & Held-out CE & \multicolumn{6}{c}{Training CE after, by modality} \\
+lr & before $\to$ after & text & image & video & audio & lidar & control \\
+\midrule
+0.003 & 5.683 $\to$ 4.759 & 4.20 & 5.55 & 5.48 & 5.03 & 4.40 & 5.98 \\
+0.008 & 5.683 $\to$ 4.483 & 3.83 & 5.72 & 5.48 & 4.85 & 3.36 & 6.18 \\
+\bottomrule
+\end{tabular}
+\caption{Plain cross-entropy after 30 steps on real rows (initial value about $5.67$), overall on held-out rows and per
+modality on training windows (\nolinkurl{docs/experiments/results/pretraining_real_lr*.json}).}
+\label{tab:realstart}
+\end{table}
+
+A full run is about 14\,000 steps at batch 4, or about 16 hours on this CPU, so it needs a GPU. A training configuration, commands to
+launch, resume and evaluate it are in the repository (\texttt{configs/pretrain\_real.yaml}, \texttt{docs/TRAINING.md}); the throughput
+on a GPU, the stability of the rate over a long run and the held-out loss per modality after training are not measured.
+
 \section{Discussion}
 
 \paragraph{Summary of findings.} The tiny networks reach a near-zero loss on the
@@ -938,7 +1005,7 @@ memory-gate components have no supporting result yet. The target sizing is analy
 The long-term aim behind Kairos is a small multimodal foundation model that a single local
 machine can pretrain end to end; this report only asks whether the substrate optimizes. The
 next step toward that aim is a pretraining run, which would turn these sanity checks into
-held-out results. The pretraining notebook (\texttt{notebook/kairos\_pretraining.py}) trains on the text corpus
+held-out results; a training configuration and a 30-step start are in \S\ref{sec:readiness}, and the run itself needs a GPU. The pretraining notebook (\texttt{notebook/kairos\_pretraining.py}) trains on the text corpus
 \texttt{keep-it-simple}~\citep{keepitsimple2026} (640{,}646 rows of bidirectional
 prompt--text pairs) and on \texttt{keep-it-simple-multimodal}~\citep{keepitsimplemm2026}
 (6{,}336 rows, a deliberately small pilot mix), through the

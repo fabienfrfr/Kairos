@@ -137,8 +137,12 @@ def load_real_rows(spec: dict, max_per_modality: int) -> tuple[list, list]:
     train, held = load_hf_examples(spec)
     train, held = limit_per_modality(train, max_per_modality), limit_per_modality(held, max_per_modality)
     if len(held) < 2:
-        cut = max(2, len(train) // 10)
-        train, held = train[:-cut], train[-cut:]
+        # hold out 10% of every modality (not the tail of the list, which would be a single modality)
+        train, held = [], []
+        for rows in group_by_modality(limit_per_modality(load_hf_examples(spec)[0], max_per_modality)).values():
+            cut = max(1, len(rows) // 10) if len(rows) > 1 else 0
+            train += rows[: len(rows) - cut]
+            held += rows[len(rows) - cut :]
     return train, held
 
 
@@ -156,9 +160,19 @@ def load_rows(args) -> tuple[list, list]:
 
 DEFAULT_SCALE_FACTORS = {"image_caption": 2, "video_caption": 4, "lidar": 4, "audio_caption": 16, "control": 32}
 
+# chosen on the real rows (control clips are 1024 samples, audio 1 s at 8 kHz): one example fits a 1024-token window
+REAL_SCALE_FACTORS = {"image_caption": 2, "video_caption": 4, "lidar": 4, "audio_caption": 32, "control": 8}
+
 
 def build_pipeline_from_config(
-    train_rows: list, eval_rows: list, batch_size: int, scale_factors: dict, run_dir: str, lr=None, compile_model=None
+    train_rows: list,
+    eval_rows: list,
+    batch_size: int,
+    scale_factors: dict,
+    run_dir: str,
+    lr=None,
+    compile_model=None,
+    config=None,
 ):
     """The model, curriculum and optimizer of configs/pretrain.yaml on the given rows."""
     import yaml
@@ -167,7 +181,7 @@ def build_pipeline_from_config(
     from kairos.modeling import KairosConfig
     from kairos.pipeline import DataConfig, KairosMultimodalPipeline, TrainConfig
 
-    cfg = yaml.safe_load((ROOT / "configs" / "pretrain.yaml").read_text())
+    cfg = yaml.safe_load((Path(config) if config else ROOT / "configs" / "pretrain.yaml").read_text())
     data = {**cfg["data"], "batch_size": batch_size, "modality_scale_factors": scale_factors, "num_workers": 0}
     train_cfg = {**cfg["train"], "run_dir": run_dir, "hub_repo_id": None, "save_every": 10**6, "last_ckpt_every": 10}
     train_cfg.update(eval_every=0, eval_every_epochs=1.0, eval_batches=2)
@@ -244,6 +258,7 @@ def run_train(args) -> dict:
         args.run_dir,
         args.lr,
         False if args.no_compile else None,
+        args.config,
     )
     pipe.build()
     summary = {
@@ -356,6 +371,7 @@ def run_bench(args) -> dict:
         args.run_dir,
         args.lr,
         False if args.no_compile else None,
+        args.config,
     )
     pipe.build()
     results = []
@@ -373,9 +389,35 @@ def run_bench(args) -> dict:
     }
 
 
+def run_eval(args) -> dict:
+    """Plain CE per modality of a saved checkpoint on the training and held-out rows (seeded masks)."""
+    train_rows, eval_rows = load_rows(args)
+    pipe = build_pipeline_from_config(
+        train_rows,
+        eval_rows,
+        args.batch_size,
+        json.loads(args.scale_factors),
+        args.run_dir,
+        args.lr,
+        args.no_compile or None,
+        args.config,
+    )
+    pipe.build()
+    pipe.load_checkpoint(args.checkpoint)
+    return {
+        "checkpoint": str(args.checkpoint),
+        "source": args.source,
+        "device": device_info(pipe),
+        "ce": {
+            "train": plain_ce_by_modality(pipe, pipe.loader, args.eval_batches),
+            "heldout": plain_ce_by_modality(pipe, pipe.eval_loader, args.eval_batches),
+        },
+    }
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["data", "train", "bench"])
+    parser.add_argument("command", choices=["data", "train", "bench", "eval"])
     parser.add_argument("--source", choices=["synthetic", "hf"], default="synthetic")
     parser.add_argument(
         "--spec", default=str(ROOT / "configs" / "pretrain_sample.yaml"), help="config holding `hf_data`"
@@ -388,18 +430,21 @@ def main() -> None:
     parser.add_argument(
         "--no-compile", action="store_true", help="disable torch.compile (needed without Triton, e.g. native Windows)"
     )
+    parser.add_argument("--config", default=None, help="training config (default configs/pretrain.yaml)")
+    parser.add_argument("--checkpoint", default=None, help="eval: checkpoint to load (e.g. checkpoints/.../best.pt)")
+    parser.add_argument("--eval-batches", type=int, default=20, help="eval: batches per split")
     parser.add_argument("--per-modality", type=int, default=8)
     parser.add_argument("--max-len", type=int, default=1024)
     parser.add_argument("--batch-size", type=int, default=4)
     parser.add_argument("--lr", type=float, default=None, help="override train.lr of configs/pretrain.yaml")
     parser.add_argument("--run-dir", default="/tmp/readiness")
     parser.add_argument("--out", default=None, help="write the train summary as JSON")
-    parser.add_argument(
-        "--scale-factors", default=json.dumps(DEFAULT_SCALE_FACTORS), help='JSON, e.g. {"image_caption": 2}'
-    )
+    parser.add_argument("--scale-factors", default=None, help='JSON, e.g. {"image_caption": 2}')
     args = parser.parse_args()
-    if args.command in ("train", "bench"):
-        summary = run_train(args) if args.command == "train" else run_bench(args)
+    if args.scale_factors is None:
+        args.scale_factors = json.dumps(REAL_SCALE_FACTORS if args.source == "hf" else DEFAULT_SCALE_FACTORS)
+    if args.command in ("train", "bench", "eval"):
+        summary = {"train": run_train, "bench": run_bench, "eval": run_eval}[args.command](args)
         print(json.dumps(summary, indent=1))
         if args.out:
             Path(args.out).write_text(json.dumps(summary, indent=1))
@@ -410,6 +455,14 @@ def main() -> None:
         print(
             f"{name:14s} examples={s['examples']:3d} windows={s['windows']:3d} tokens/example={s['tokens_per_example']:8.1f} pad={s['pad_fraction']:.2f}"
         )
+    if args.out:
+        record = {
+            "source": args.source,
+            "max_per_modality": args.max_per_modality,
+            "scale_factors": json.loads(args.scale_factors),
+            "stats": stats,
+        }
+        Path(args.out).write_text(json.dumps(record, indent=1))
 
 
 if __name__ == "__main__":

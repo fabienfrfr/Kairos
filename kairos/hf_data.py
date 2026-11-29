@@ -97,7 +97,8 @@ def load_hf_examples(spec: dict, loader=None) -> tuple[list, list]:
     """Returns (train, eval) examples from the text and multimodal repos or folders named in `spec`.
 
     `spec` may also carry `github` (owner/repo@ref) or `archive_url` (+ `cache_dir`, `refresh`) to read the two datasets
-    from a GitHub branch or zip instead of the Hub; explicit `text_repo` / `multimodal_repo` entries win.
+    from a GitHub branch or zip instead of the Hub; explicit `text_repo` / `multimodal_repo` entries win. `text_pct` and
+    `eval_pct` are percentages; `text_shuffle: true` draws the text sample at random instead of taking the first rows.
     """
     if loader is None:
         from datasets import load_dataset as loader
@@ -110,6 +111,13 @@ def load_hf_examples(spec: dict, loader=None) -> tuple[list, list]:
         for key, path in dirs.items():
             spec[key] = spec.get(key) or str(path)
     pct = spec.get("text_pct", 100)
-    text = _text_rows(loader(spec["text_repo"], split=f"train[:{pct}%]")) if spec.get("text_repo") else []
+    text = []
+    if spec.get("text_repo") and spec.get("text_shuffle"):
+        # a random sample of text_pct percent instead of the first rows (which come from a single source and sort order)
+        rows = loader(spec["text_repo"], split="train")
+        rows = rows.shuffle(seed=spec.get("seed", 0)).select(range(int(len(rows) * pct / 100)))
+        text = _text_rows(rows)
+    elif spec.get("text_repo"):
+        text = _text_rows(loader(spec["text_repo"], split=f"train[:{pct}%]"))
     multimodal = list(loader(spec["multimodal_repo"], split="train")) if spec.get("multimodal_repo") else []
     return split_examples(text + multimodal, eval_pct=spec.get("eval_pct", 0.001), seed=spec.get("seed", 0))

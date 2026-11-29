@@ -1,0 +1,73 @@
+# Training base
+
+The model of `configs/pretrain.yaml` (d_model 64, 4 layers, 7 routed experts, about 3.8 M parameters) trained on the two datasets
+(`ffurfaro/keep-it-simple` text, `ffurfaro/keep-it-simple-multimodal`), read from the GitHub branch `datasets` so that no Hugging Face
+access is needed. Everything is driven by one yaml and one command.
+
+## Setup (once)
+
+```bash
+uv sync --extra fast-attn --group dev          # NVIDIA GPU, Linux or WSL2 (see docs/experiments/rtx_quickstart.md)
+make datasets-branch                           # only if the branch does not exist yet (needs Hugging Face access and push rights)
+```
+
+The branch is downloaded on first use into `~/.cache/kairos/datasets` (the repository must be public; edit `hf_data.github` in
+the config to use another `owner/repo@branch`). To train from the Hub or from local folders instead, replace `github:` by
+`text_repo:` / `multimodal_repo:`.
+
+## Commands
+
+| Goal | Command |
+|---|---|
+| Does the code run? (4 sentences, CPU, about a minute) | `kairos pretrain minimal --no-push` |
+| Check the data and the context fit | `python scripts/check_pretraining_readiness.py data --source hf --spec configs/pretrain_real.yaml` |
+| Measure the GPU: seconds per step, tokens/s, memory per batch size | `make gpu-bench` |
+| Small sample run (batch 4, lr 8e-3) | `make sample-pretrain` or `kairos pretrain configs/pretrain_sample_github.yaml --no-push --name sample` |
+| **Real training** | `make train` (= `kairos pretrain configs/pretrain_real.yaml --no-push --name real_01`) |
+| Same with overrides | `make train NAME=real_02 ARGS="--set data.batch_size=32 --set train.lr=0.003 --set hf_data.text_pct=5"` |
+| Resume | rerun the same command (picks up `last.pt` of the run) |
+| Start over | add `--force-restart` to `ARGS` |
+| Plain CE per modality of a checkpoint | `make eval-checkpoint CKPT=checkpoints/kairos-multimodal/real_01/checkpoints/last.pt` |
+| Curves | `tensorboard --logdir checkpoints` |
+| Weights of a finished run | `checkpoints/kairos-multimodal/<name>/checkpoints/best.pt` |
+
+`ARGS` accepts any `kairos pretrain` option; `--set section.key=value` overrides a config value (JSON values accepted). Outputs go to
+`checkpoints/kairos-multimodal/<name>/` (`checkpoints/last.pt` every 50 steps, the resume point, removed after a clean finish; `checkpoints/best.pt` kept by the evaluations; `tensorboard/`; `training_config.json`).
+
+## What the config sets (`configs/pretrain_real.yaml`)
+
+| Setting | Value | Why |
+|---|---|---|
+| `hf_data.text_pct`, `text_shuffle` | 1, true | a random 1% of the text (about 6 400 rows) next to all 6 336 multimodal rows; about 13 000 windows |
+| `hf_data.eval_pct` | 1.0 | a percentage: about 127 held-out rows (the library default 0.001 gives a single example) |
+| `data.max_len`, `stride`, `pack` | 1024, 3, true | as `pretrain.yaml` |
+| `data.modality_scale_factors` | image 2, video 4, lidar 4, audio 32, control 8 | one example fits one window (`pretraining_readiness.md`) |
+| `data.batch_size` | 16 | raise to what `make gpu-bench` allows |
+| `train.lr` | 8e-3 | best of 3e-3 / 8e-3 on the real-data start; 3e-4 (the old default) was the slowest on synthetic rows |
+| `train.warmup_frac` | 0.05 | precaution for a high rate; not tested at this scale |
+| `mae_epochs`, `transition_epochs`, `diffusion_epochs` | 1, 1, 2 | the curriculum; an epoch is one pass over the windows |
+| `eval_every`, `save_every`, `last_ckpt_every` | 100, 400, 50 steps | evaluation, checkpoints, resume point |
+| `hub_repo_id` | null | no push; set it (and drop `--no-push`) to publish |
+
+## Reading the run
+
+- The loss in the logs changes definition by stage (plain CE in the MAE stage, a `1/p`-weighted CE in the diffusion stage), so its
+  value is not comparable across stages. Use `make eval-checkpoint` for a stage-independent number: plain CE per modality on the
+  same seeded masks (the starting value is `ln 290` = 5.67).
+- On a 30-step start, text, lidar and audio learned (held-out CE 5.69 -> 3.80, 5.67 -> 3.30, 5.68 -> 4.82 at lr 8e-3). Image and
+  video ended above 5.67 on the held-out rows (5.82 and 6.00) and control above it on the training windows (6.18). The first thing to
+  watch in a long run is whether those three go below 5.67 on held-out rows.
+- `skipped non-finite batches` should stay at 0; a nonzero count means the rate is too high (the run aborts after
+  `max_consecutive_nan`).
+- Not established: how long the run must be, the throughput on a GPU, and whether `lr = 8e-3` stays stable over thousands of steps
+  (it was only tried for 30 steps on real rows, and 51 steps on synthetic rows).
+
+## Verified in the CPU sandbox (not on a GPU)
+
+- `kairos pretrain configs/pretrain_real.yaml --no-push --name smoke_real --set data.batch_size=4`: downloads the branch into the cache
+  (535 MB), builds the data and trains; 14 008 optimizer steps in total at batch 4 (4 epochs of 3 502, so 3 502 steps in all at batch 16),
+  4.1 s per step on one CPU core (about 16 hours for the whole run at batch 4: it needs the GPU), `eval` lines every 10 steps with the
+  evaluation loss going 8.20 -> 6.55 over the first 40 steps.
+- Rerunning the same command prints `found last.pt ... resuming` and continues from step 41.
+- `make eval-checkpoint` on that checkpoint after about 60 steps gave a plain CE of 5.08 on training windows (text 4.11, image 5.58,
+  video 5.59, audio 5.69, lidar 5.24, control 5.99; the held-out sample of this small check has only text and image rows).

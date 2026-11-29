@@ -1,0 +1,49 @@
+{
+ "source": "hf",
+ "max_per_modality": 200,
+ "scale_factors": {},
+ "stats": {
+  "text": {
+   "examples": 200,
+   "windows": 387,
+   "tokens_total": 261912,
+   "tokens_per_example": 1309.56,
+   "pad_fraction": 0.33844067077375406
+  },
+  "audio_caption": {
+   "examples": 200,
+   "windows": 808,
+   "tokens_total": 810230,
+   "tokens_per_example": 4051.15,
+   "pad_fraction": 0.019785043020431048
+  },
+  "image_caption": {
+   "examples": 200,
+   "windows": 801,
+   "tokens_total": 651130,
+   "tokens_per_example": 3255.65,
+   "pad_fraction": 0.2053798831616882
+  },
+  "video_caption": {
+   "examples": 200,
+   "windows": 1000,
+   "tokens_total": 972646,
+   "tokens_per_example": 4863.23,
+   "pad_fraction": 0.04922189638318675
+  },
+  "lidar": {
+   "examples": 200,
+   "windows": 600,
+   "tokens_total": 482400,
+   "tokens_per_example": 2412.0,
+   "pad_fraction": 0.21407624633431088
+  },
+  "control": {
+   "examples": 200,
+   "windows": 399,
+   "tokens_total": 234188,
+   "tokens_per_example": 1170.94,
+   "pad_fraction": 0.4262587063945298
+  }
+ }
+}

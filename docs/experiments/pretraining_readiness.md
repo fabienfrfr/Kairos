@@ -5,8 +5,8 @@ Question: can the model of `configs/pretrain.yaml` be trained on the multimodal 
 
 ## What could and could not be checked
 
-- **The two datasets could not be installed here.** The sandbox cannot resolve `huggingface.co` (DNS failure; the network
-  allow-list has no Hub domain), so nothing below says anything about the real data content. `python scripts/fetch_datasets.py`
+- **Hugging Face is not reachable from the sandbox** (DNS failure), so the first part of this document used synthetic rows. The
+  datasets were later mirrored to a GitHub branch and read from there: see "Real data" below. `python scripts/fetch_datasets.py`
   (`make fetch-datasets`) downloads both repos once network access exists; `configs/pretrain_sample.yaml` then trains from the
   local folders (`make sample-pretrain`). Set `HF_TOKEN` if the repos are private or gated.
 - **What was run instead**: synthetic rows with the exact row schema and array shapes written by
@@ -68,17 +68,73 @@ Question: can the model of `configs/pretrain.yaml` be trained on the multimodal 
    weight and no clipping, so a modality read 1 946 before training (audio) and 8.6 after in the first run of this study (not stored). This script measures plain CE on
    seeded masks instead; the method itself was not changed.
 
-## What the dataset cards add (not measured here)
+## Real data (the GitHub branch `datasets`)
 
-From the Hub dataset cards and viewers (pasted by the author; not downloaded): `keep-it-simple` has 640 646 rows (513 MB, MIT) with
-columns `prompt`, `text`, `seed_data`; `keep-it-simple-multimodal` has 6 336 rows (33.2 MB, MIT) with `modality`, `caption`,
-`source`, `data` (an `.npz` with named arrays, e.g. `image.npy`), `meta`. Two differences from the synthetic rows used above:
+The two datasets were downloaded from the branch made by `make datasets-branch` (`fetch_datasets.py --from-github`), so the results
+below use the real rows. What the real data contain (`keep-it-simple-multimodal`, 6 336 rows; arrays unpacked from the `.npz`):
 
-- the `image_caption` rows shown come from `detection-datasets-coco` and their caption is a list of boxes
-  (`cat=45 box=(1, 188, 613, 474); ...`), not a sentence, so token counts per example depend on the number of boxes;
-- the viewers show very long text fields (the pasted headers are garbled; text up to roughly 1.2 M characters and captions up to
-  roughly 42 k characters), which would span many 1024-token windows. `check_pretraining_readiness.py data --source hf`
-  reports this on the real rows.
+| Modality | rows | sources | array per row | caption (characters, median / p99 / max) |
+|---|---:|---|---|---|
+| image_caption | 4 500 | detection-datasets-coco 2 700, laion-relaion-coco 1 800 | `image` 32x32x3 uint8 | 62 / 974 / 1 752 |
+| audio_caption | 270 | audiocaps | `audio` 8 000 float32 (1 s at 8 kHz) | 42 / 118 / 131 |
+| video_caption | 250 | finevideo | `video` 6x16x16x3 uint8 | 139 / 335 / 397 |
+| lidar | 216 | cosmos-transfer-lidargen | `points` 300x4 float32 | none |
+| control | 1 100 | pixelbytes-optimalcontrol | `state` and `action`, 1 024 float32 each | about 143 (JSON) |
+
+There is **no IMU row and no text row** in this dataset version (the text comes from `keep-it-simple`: 640 646 rows with columns
+`prompt`, `text`, `seed_data`; in the first shard text has a median of 359 characters, p99 12 286 and maximum 123 847). This corrects the
+earlier guesses from the pasted dataset cards: the longest caption is 1 752 characters (not about 42 k), control clips are 1 024
+samples (not 16 000), and text is not 1.2 M characters long.
+
+**Tokens per example on the real rows** (200 per modality, window of 1024 tokens; text is a random 1% sample):
+
+| Modality | default scale factors | windows | `REAL_SCALE_FACTORS` | windows |
+|---|---:|---:|---:|---:|
+| text | 1 310 | 1.9 | 1 310 | 1.9 |
+| image + caption | 3 256 | 4.0 | 936 (factor 2) | 1.2 |
+| audio + caption | 4 051 | 4.0 | 551 (factor 32) | 1.0 |
+| video + caption | 4 863 | 5.0 | 471 (factor 4) | 1.0 |
+| lidar | 2 412 | 3.0 | 605 (factor 4) | 1.0 |
+| control | 1 171 | 2.0 | 659 (factor 8) | 1.0 |
+
+With the default factors one image, sound, clip or scan is cut into 3 to 5 windows that do not see each other. The factors I first
+chose on synthetic rows (audio 16, control 32) were wrong for the real data (audio just over a window, control 275 tokens with 73%
+padding); `REAL_SCALE_FACTORS` (image 2, video 4, lidar 4, audio 32, control 8) makes one example fit a window and is what
+`configs/pretrain_sample*.yaml` use. Images with long captions still overflow (1.2 windows on average).
+
+**Start of training on a real sample** (`check_pretraining_readiness.py train --source hf --max-per-modality 10 --batch-size 4`,
+three curriculum stages, 30 optimizer steps, about 230 s on one CPU core, peak memory 1.7 GB; 40 training windows, held-out rows
+from the datasets' own evaluation split). Plain CE (initial value `ln 290` = 5.67), no non-finite batch, checkpoint round trip
+and generation work:
+
+| lr | train CE | held-out CE | non-finite batches |
+|---|---|---|---:|
+| 0.003 | 5.677 -> 4.970 | 5.683 -> 4.759 | 0 |
+| 0.008 | 5.677 -> 4.737 | 5.683 -> 4.483 | 0 |
+
+Per modality after training (train / held-out; the evaluation split has no control rows):
+
+| Modality | token share | before | lr 3e-3 | lr 8e-3 |
+|---|---:|---:|---:|---:|
+| TEXT | 32.6% | 5.68 | 4.20 / 4.19 | 3.83 / 3.80 |
+| IMAGE | 19.4% | 5.68 | 5.55 / 5.68 | 5.72 / 5.82 |
+| VIDEO | 7.9% | 5.65 | 5.48 / 5.91 | 5.48 / 6.00 |
+| AUDIO | 12.4% | 5.67 | 5.03 / 5.02 | 4.85 / 4.82 |
+| LIDAR | 15.0% | 5.68 | 4.40 / 4.36 | 3.36 / 3.30 |
+| CONTROL | 12.7% | 5.69 | 5.98 / -- | 6.18 / -- |
+
+- 8e-3 is better than 3e-3 overall, as on the synthetic rows.
+- Text, lidar and audio learn within 30 steps. **On the held-out rows image and video end above their initial value** at both rates
+  (image 5.68 and 5.82, video 5.91 and 6.00 at 3e-3 and 8e-3) and control, which has no held-out rows here, ends above it on the training
+  windows (5.98 and 6.18); on the 40 training windows image and video change little (5.48-5.72). The model first fits the byte
+  distribution of text; this is expected this early, it is not a learning-rate effect, and it says nothing yet about whether those
+  modalities are learnable: it needs a much longer run.
+- Limits: 30 steps, 10 rows per modality (60 held-out rows), one seed, CPU. The full sample of the config is about 13 000
+  windows, i.e. thousands of steps per stage: too long for the CPU sandbox; that is the run to do on the GPU
+  (`rtx_quickstart.md`).
+- Two data-loading details found on the way: `eval_pct` and `text_pct` are **percentages** (`eval_pct: 0.01` gives a single
+  evaluation example); and `text_pct: 1` takes the first 1% of the rows, which come from one source in alphabetical order, so the sample
+  configs now set `text_shuffle: true` to draw the text sample at random.
 
 ## Limits
 

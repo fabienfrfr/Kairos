@@ -1,9 +1,11 @@
 # Small multimodal sample run with the settings that converged fastest in docs/experiments/pretraining_readiness.md.
 # Needs the two datasets locally: python scripts/fetch_datasets.py   (network access to huggingface.co)
 # Run: kairos pretrain configs/pretrain_sample.yaml --no-push --name sample
+# modality_scale_factors were chosen on the real rows (docs/experiments/pretraining_readiness.md).
 # Differences from pretrain.yaml: lr 8e-3 (swept), modality_scale_factors so that one image/video/lidar example fits
 # a 1024-token window, batch_size 4 and text_pct 1 (a 1% text sample), local dataset folders.
-hf_data: {multimodal_repo: data/keep-it-simple-multimodal, text_repo: data/keep-it-simple, text_pct: 1, eval_pct: 0.01,
+# eval_pct and text_pct are percentages (0-100)
+hf_data: {multimodal_repo: data/keep-it-simple-multimodal, text_repo: data/keep-it-simple, text_pct: 1, text_shuffle: true, eval_pct: 1.0,
   seed: 0}
 model:
   d_model: 64
@@ -37,7 +39,7 @@ data:
   stride: 3
   batch_size: 4
   pack: true
-  modality_scale_factors: {image_caption: 2, video_caption: 4, lidar: 4, audio_caption: 16, control: 32}
+  modality_scale_factors: {image_caption: 2, video_caption: 4, lidar: 4, audio_caption: 32, control: 8}
 train: {lr: 0.008, mae_epochs: 1, transition_epochs: 1, diffusion_epochs: 1, mask_eps: 0.001, mask_mae_p_max: 0.3,
   mask_mae_reweight: false, mask_p_max: 1.0, mask_reweight: true, save_every: 100, eval_every: 25, eval_batches: 2,
   run_dir: checkpoints/kairos-multimodal/sample, hub_repo_id: null, hub_push_every_ckpt: false, hub_private: false}

@@ -1,7 +1,8 @@
 # Same as pretrain_sample.yaml but reads the two datasets from the GitHub branch made by `make datasets-branch`
 # (no Hugging Face access needed): the branch zip is downloaded once into ~/.cache/kairos/datasets.
 # Run: kairos pretrain configs/pretrain_sample_github.yaml --no-push --name sample
-hf_data: {github: fabienfrfr/Kairos@datasets, text_pct: 1, eval_pct: 0.01, seed: 0}
+# eval_pct and text_pct are percentages (0-100)
+hf_data: {github: fabienfrfr/Kairos@datasets, text_pct: 1, text_shuffle: true, eval_pct: 1.0, seed: 0}
 model:
   d_model: 64
   n_heads: 4
@@ -34,7 +35,7 @@ data:
   stride: 3
   batch_size: 4
   pack: true
-  modality_scale_factors: {image_caption: 2, video_caption: 4, lidar: 4, audio_caption: 16, control: 32}
+  modality_scale_factors: {image_caption: 2, video_caption: 4, lidar: 4, audio_caption: 32, control: 8}
 train: {lr: 0.008, mae_epochs: 1, transition_epochs: 1, diffusion_epochs: 1, mask_eps: 0.001, mask_mae_p_max: 0.3,
   mask_mae_reweight: false, mask_p_max: 1.0, mask_reweight: true, save_every: 100, eval_every: 25, eval_batches: 2,
   run_dir: checkpoints/kairos-multimodal/sample, hub_repo_id: null, hub_push_every_ckpt: false, hub_private: false}

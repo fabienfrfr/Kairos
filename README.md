@@ -105,6 +105,10 @@ Fused DeltaNet / causal-conv1d kernels are optional (pure-PyTorch fallback other
    It uses `ffurfaro/keep-it-simple` (text) and `ffurfaro/keep-it-simple-multimodal`, and logs to TensorBoard.
 3. Push: `pipe.push_to_hub("ffurfaro/kairos")` (native HF format, checkpoints, TensorBoard run, model card).
 
+Training base: `make train` launches the multimodal training from `configs/pretrain_real.yaml` (lr, scale factors and data settings
+chosen on the real rows), `make eval-checkpoint CKPT=...` gives the plain CE per modality of a checkpoint; commands, resume and
+overrides are in `docs/TRAINING.md`.
+
 Datasets without Hugging Face access: `make datasets-branch` publishes both datasets as a branch of this repository, and
 `hf_data.github: <user>/<repo>@datasets` (see `configs/pretrain_sample_github.yaml`) or
 `kairos.hf_data.load_github_datasets("<user>/<repo>@datasets")` imports them back (`docs/experiments/share_datasets.md`).
