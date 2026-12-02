@@ -80,8 +80,7 @@ unseeded single runs, closes with more steps or more diverse data, reverses when
 frozen, and does not replicate across five seeded runs.
 \textbf{Conclusions:} These checks suggest that the implementation optimizes; they say
 nothing about generalization, multimodal training or comparison with existing models, which
-a planned pretraining run is meant to address. A 30-step start on the real multimodal data shows that the pipeline trains on every
-modality and that one example spans three to five context windows at the default settings; it is not a convergence result. The Discussion sizes a 200M-total/25M-active
+a planned pretraining run is meant to address. A 30-step start and 400-step learning curves on real multimodal rows show that the pipeline trains on every modality, that one example spans three to five context windows at the default settings, and that text and lidar are fitted while image, video and control are not yet; neither memorization nor generalization of content is demonstrated. The Discussion sizes a 200M-total/25M-active
 target analytically; none of its throughput figures is measured.
 \end{abstract}
 
@@ -150,7 +149,7 @@ are planned and not reported (\S\ref{sec:future}).
         multi-seed statistics for codec, attention and training-objective choices and single-run sweeps for
         seven further factors.
   \item A readiness audit of the real pretraining datasets (\S\ref{sec:readiness}): tokens per example against the context
-        window, and a 30-step start of training with plain cross-entropy per modality.
+        window, and a 30-step start and 400-step learning curves with plain cross-entropy per modality.
   \item A worked correlation-versus-causation case
         (\S\ref{sec:qkv-sharing}): a clear single-run effect that does not
         survive three controls or a seeded replication, and a recommendation to report
@@ -871,7 +870,7 @@ study): min.\ loss $7.512$ without the gate, $7.453$ with the previous batch's
 state only, $7.423$ with a random bank, and final loss $12.927$, $12.893$ and
 $9.752$. Twelve steps cannot separate the variants; we draw no conclusion.
 
-\subsection{Readiness for pretraining on the real datasets}\label{sec:readiness}
+\subsection{Multimodal training on the real datasets: audit, start and learning curves}\label{sec:readiness}
 
 The datasets named in \S\ref{sec:future} were audited and used for a first, very short training start. This is not a convergence
 result: it checks that the pipeline trains on every modality, measures how much context one example needs, and gives a first
@@ -931,6 +930,50 @@ modality on training windows (\nolinkurl{docs/experiments/results/pretraining_re
 \label{tab:realstart}
 \end{table}
 
+\paragraph{Learning curves.} Figure~\ref{fig:curves} follows 400 optimizer steps of the same model (3.8M parameters, batch 4,
+learning rate $8\times10^{-3}$ with a 5\% warmup and a cosine decay, about 40 minutes on one core). The training set is 34 windows of
+1\,024 tokens built from 8 real rows of every modality, seen about 47 times; the unseen rows are the next 8 rows of each modality,
+never trained on. Every 25 steps the plain cross-entropy is measured per modality on both sets with fixed masks, so the curves are
+comparable across steps (the training loss itself changes definition with the noise level).
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\linewidth]{fig_learning_curves.pdf}
+    \caption{Plain cross-entropy per modality over 400 steps on real rows: all modalities (left), training windows (middle) and unseen
+    rows (right); dotted line: $\ln 290$, the value of an untrained model. Dashed light curves in the middle panel: a second run with the same
+    seed, data and initialization but another evaluation schedule
+    (\nolinkurl{docs/experiments/results/learning_curves_real*.json}).}
+    \label{fig:curves}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{lrrrr}
+\toprule
+Modality & Token share & Training CE & Unseen CE & Training CE, second run \\
+\midrule
+Text & 36\% & 3.54 & 3.47 & 3.54 \\
+Image & 19\% & 5.36 & 5.05 & 5.36 \\
+Video & 8\% & 5.25 & 5.24 & 5.26 \\
+Audio & 12\% & 5.01 & 4.94 & 4.84 \\
+Lidar & 14\% & 2.88 & 2.97 & 2.12 \\
+Control & 12\% & 6.03 & 6.01 & 5.86 \\
+\bottomrule
+\end{tabular}
+\caption{Cross-entropy at step 400 (nats; untrained value $5.67$) on the training windows and on unseen rows, and on the training windows
+in a second run.}
+\label{tab:curves}
+\end{table}
+
+Text and lidar fall quickly and then plateau, audio settles near $5.0$, while image and video barely leave the untrained value and control
+stays above it and oscillates (Table~\ref{tab:curves}). The training and unseen curves are close for every modality (overall 4.48 and 4.31 nats), except image, whose unseen rows end $0.32$ below (they are other rows), and lidar, whose training windows end $0.09$ below, the only hint of memorization: a model that memorized its 34 windows would show a training curve below the unseen one, and one that generalized content would improve both
+for image, video and control. What has been learned is therefore the byte statistics of each modality, not the content of particular rows, and at this budget
+neither memorization nor generalization of content is demonstrated. The two runs differ only in their evaluation schedule, yet their final training
+cross-entropies differ for lidar ($2.88$ against $2.12$), audio and control while text, image and video agree within $0.02$:
+with a high learning rate the dynamics are sensitive to rounding, and single curves should be read with that spread in mind. Why image, video and
+control do not move, whether because of the resolution kept by the scale factors, the learning rate or the length of the run, is not determined here.
+
 A full run is about 14\,000 steps at batch 4, or about 16 hours on this CPU, so it needs a GPU. A training configuration, commands to
 launch, resume and evaluate it are in the repository (\texttt{configs/pretrain\_real.yaml}, \texttt{docs/TRAINING.md}); the throughput
 on a GPU, the stability of the rate over a long run and the held-out loss per modality after training are not measured.
@@ -988,6 +1031,26 @@ communication, and any utilization would be assumed, not measured. Whether a 16~
 2.4k-token microbatch of this architecture is an empirical question this report does not answer.
 The numbers come from \texttt{scripts/roofline.py}.
 
+\subsection{Toward a foundation model}\label{sec:foundation}
+
+The title names a byte-level foundation model: one model pretrained on the bytes of every modality and then adapted. Nothing measured in
+this paper supports that claim yet. The models have 2 to 8M parameters and are trained on one sentence, a few dozen windows or a short run on a
+small sample; the experiments check that the model can be optimized and how it behaves on each modality (Figure~\ref{fig:curves}), not
+that it generalizes. Whether this structure will generalize is open, and a negative outcome is possible.
+
+There is a reason to expect a positive one, which we state as a hypothesis motivated by the objective rather than as a result. Under the
+denoising objective every sequence is seen under many random corruptions and noise levels, with context on both sides, which acts as built-in data
+augmentation. Text-only studies at larger scale report that masked diffusion language models make better use of repeated data than autoregressive ones
+when unique data is limited~\citep{prabhudesai2025dbar,ni2025superdata}, and that a rising validation loss need not
+mean worse downstream behaviour~\citep{ni2025superdata}. The cause is disputed: another study attributes the advantage mostly to the random masking of
+inputs, which an autoregressive model can also use, rather than to diffusion itself~\citep{gao2025whatmakes}. These results concern text, not bytes of
+images, audio and control signals, and were obtained with much larger models; they do not transfer to this paper automatically.
+
+What would test the hypothesis: held-out loss per modality on the full datasets as a function of data and parameters; a comparison with an
+autoregressive baseline of the same size on the same bytes and data budget; and cross-modal tasks that the paired data allow (a caption from
+an image, an image from a caption), with the memorization-versus-unseen contrast of Figure~\ref{fig:curves} repeated at the scale where
+text and lidar are no longer the only modalities that move.
+
 \subsection{Limitations}
 
 The ablation study memorizes one sentence in 16 copies on text only, with a window branch that
@@ -1005,7 +1068,7 @@ memory-gate components have no supporting result yet. The target sizing is analy
 The long-term aim behind Kairos is a small multimodal foundation model that a single local
 machine can pretrain end to end; this report only asks whether the substrate optimizes. The
 next step toward that aim is a pretraining run, which would turn these sanity checks into
-held-out results; a training configuration and a 30-step start are in \S\ref{sec:readiness}, and the run itself needs a GPU. The pretraining notebook (\texttt{notebook/kairos\_pretraining.py}) trains on the text corpus
+held-out results; a training configuration, a 30-step start and 400-step learning curves are in \S\ref{sec:readiness} (\S\ref{sec:foundation} discusses what a pretraining run would and would not show), and the run itself needs a GPU. The pretraining notebook (\texttt{notebook/kairos\_pretraining.py}) trains on the text corpus
 \texttt{keep-it-simple}~\citep{keepitsimple2026} (640{,}646 rows of bidirectional
 prompt--text pairs) and on \texttt{keep-it-simple-multimodal}~\citep{keepitsimplemm2026}
 (6{,}336 rows, a deliberately small pilot mix), through the

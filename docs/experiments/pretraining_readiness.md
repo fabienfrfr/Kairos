@@ -136,6 +136,19 @@ Per modality after training (train / held-out; the evaluation split has no contr
   evaluation example); and `text_pct: 1` takes the first 1% of the rows, which come from one source in alphabetical order, so the sample
   configs now set `text_shuffle: true` to draw the text sample at random.
 
+## Learning curves on real rows (400 steps)
+
+See `docs/TRAINING.md` and the figure of the paper. Memorization set: 34 windows from 8 real rows per modality; unseen rows: the next 8 rows
+per modality. Plain CE per modality every 25 steps on seeded masks, final values (training / unseen / second run): text 3.54 / 3.47 / 3.54,
+image 5.36 / 5.05 / 5.36, video 5.25 / 5.24 / 5.26, audio 5.01 / 4.94 / 4.84, lidar 2.88 / 2.97 / 2.12, control 6.03 / 6.01 / 5.86 (untrained 5.67).
+
+- No memorization at this budget (training is not below unseen, except lidar by 0.09) and no content generalization (image, video and control do not move).
+- **A first attempt was invalid and redone**: its unseen set had only 4 of 6 modalities because the evaluation was truncated to 8 batches of an
+  unshuffled loader; the script now refuses an unseen set that misses a modality of the training set (`missing_modalities`) and covers every window.
+  The first run is kept as the "second run" for the training panel only (its unseen values are not used).
+- The two runs share seed, data and initial weights and differ in evaluation schedule and resume points; they diverge by float rounding (up to 0.76 nats on lidar).
+  A resumed run matches an uninterrupted one only to about 1e-7 relative, the source of that rounding was not identified.
+
 ## Limits
 
 Synthetic rows with the dataset's schema (the held-out rows share the same classes, so held-out CE is not generalization to new

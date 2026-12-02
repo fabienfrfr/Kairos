@@ -29,6 +29,8 @@ the config to use another `owner/repo@branch`). To train from the Hub or from lo
 | Start over | add `--force-restart` to `ARGS` |
 | Plain CE per modality of a checkpoint | `make eval-checkpoint CKPT=checkpoints/kairos-multimodal/real_01/checkpoints/last.pt` |
 | Curves | `tensorboard --logdir checkpoints` |
+| Per-modality learning curves on a small real subset (memorization set vs unseen rows) | `python scripts/learning_curves.py run --steps 400 --rows 8 --eval-every 25 --work /tmp/learning_curves` (about 40 min on one CPU core; rerun the same command after a time limit to resume) |
+| Plot them | `python scripts/learning_curves.py plot --data docs/experiments/results/learning_curves_real.json --replicate docs/experiments/results/learning_curves_real_replicate.json --out docs/paper/fig_learning_curves.pdf` |
 | Weights of a finished run | `checkpoints/kairos-multimodal/<name>/checkpoints/best.pt` |
 
 `ARGS` accepts any `kairos pretrain` option; `--set section.key=value` overrides a config value (JSON values accepted). Outputs go to
@@ -71,3 +73,14 @@ the config to use another `owner/repo@branch`). To train from the Hub or from lo
 - Rerunning the same command prints `found last.pt ... resuming` and continues from step 41.
 - `make eval-checkpoint` on that checkpoint after about 60 steps gave a plain CE of 5.08 on training windows (text 4.11, image 5.58,
   video 5.59, audio 5.69, lidar 5.24, control 5.99; the held-out sample of this small check has only text and image rows).
+
+## Learning curves (CPU sandbox, 400 steps)
+
+`scripts/learning_curves.py` trains the model of `pretrain_real.yaml` on 34 windows made from 8 real rows per modality and, every 25 steps, measures
+the plain CE per modality on those windows and on the next 8 rows of each modality (never trained on). Result (`docs/paper/fig_learning_curves.pdf`,
+`docs/experiments/results/learning_curves_real.json`): text and lidar fall and plateau (3.54 and 2.88 on the training windows), audio settles near 5.0,
+image, video and control stay near or above the untrained 5.67, and the training and unseen curves are close (4.48 against 4.31 overall): the model has
+learned the byte statistics of each modality, not the content of particular rows. A second run with another evaluation schedule differs by up to 0.76 nats
+on lidar (`learning_curves_real_replicate.json`), so one curve is a single draw. The loop is deterministic step by step and resumable: the state
+(`state.pt`, the cached rows `rows.pkl`) lives in `--work`; to continue an interrupted run, rerun the same command with the same `--work`. To train
+longer, start a new run with a larger `--steps` (the learning-rate schedule is fixed by `--steps` when a run starts).
