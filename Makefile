@@ -82,6 +82,9 @@ fetch-datasets: ## Download keep-it-simple and keep-it-simple-multimodal to data
 train: ## Real multimodal training from the datasets branch, no push (NAME=real_01 ARGS="--set data.batch_size=32"); see docs/TRAINING.md
 	uv run $(UV_TORCH_EXTRA) kairos pretrain configs/pretrain_real.yaml --no-push --name $(or $(NAME),real_01) $(ARGS)
 
+train-full: ## One epoch over 100% of both datasets, no push (NAME=full_01 ARGS="--set data.batch_size=64"); read docs/TRAINING.md "Scope" first
+	uv run $(UV_TORCH_EXTRA) kairos pretrain configs/pretrain_full.yaml --no-push --name $(or $(NAME),full_01) $(ARGS)
+
 eval-checkpoint: ## Plain CE per modality of a checkpoint on real rows (CKPT=checkpoints/kairos-multimodal/real_01/checkpoints/last.pt)
 	uv run python scripts/check_pretraining_readiness.py eval --source hf --spec configs/pretrain_real.yaml --config configs/pretrain_real.yaml --checkpoint $(CKPT) --out eval_$(notdir $(CKPT)).json
 

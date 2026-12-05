@@ -1,0 +1,59 @@
+{
+ "text": {
+  "rows": 640646,
+  "bytes": 898413041,
+  "by_source": {
+   "simple-english": {
+    "rows": 368031,
+    "bytes": 317664244
+   },
+   "vikidia-fr": {
+    "rows": 45530,
+    "bytes": 22928050
+   },
+   "opus_books_en-fr": {
+    "rows": 127085,
+    "bytes": 30820623
+   },
+   "cosmopedia": {
+    "rows": 100000,
+    "bytes": 527000124
+   }
+  }
+ },
+ "multimodal": {
+  "rows": 6336,
+  "tokens": 5374252,
+  "by_modality": {
+   "image_caption": {
+    "rows": 4500,
+    "tokens": 4252032
+   },
+   "audio_caption": {
+    "rows": 270,
+    "tokens": 149010
+   },
+   "video_caption": {
+    "rows": 250,
+    "tokens": 117535
+   },
+   "lidar": {
+    "rows": 216,
+    "tokens": 130680
+   },
+   "control": {
+    "rows": 1100,
+    "tokens": 724995
+   }
+  },
+  "scale_factors": {
+   "image_caption": 2,
+   "video_caption": 4,
+   "lidar": 4,
+   "audio_caption": 32,
+   "control": 8
+  }
+ },
+ "total_tokens": 903787293,
+ "windows_of_1024": 882605
+}

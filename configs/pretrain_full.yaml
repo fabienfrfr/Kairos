@@ -1,0 +1,52 @@
+# One epoch over 100% of both datasets (about 898 M bytes of text + 5.4 M multimodal tokens, about 883 000 windows of 1024 tokens).
+#
+#   make train-full                                      # kairos pretrain configs/pretrain_full.yaml --no-push --name full_01
+#   make train-full NAME=full_02 ARGS="--set data.batch_size=64 --set hf_data.multimodal_repeat=20"
+#
+# Read docs/TRAINING.md ("Scope") before launching. Points that matter:
+#  - Epochs are whole numbers and the curriculum stages are counted in epochs, so one epoch means NO curriculum here: mae_epochs 0,
+#    transition_epochs 0, diffusion_epochs 1 (plain masked diffusion). The curriculum showed no detectable effect at tiny scale only.
+#  - At 100% of the text the multimodal rows are only 0.6% of the tokens (image 79%, control 13.5% of those). With multimodal_repeat: 1
+#    the model sees each multimodal row once among about 883 000 windows; raise multimodal_repeat to upsample them (not tested).
+#  - lr 8e-3 and the 5% warmup were chosen on runs of at most 400 steps; this run is about 27 600 steps at batch 32. Pilot first
+#    (configs/pretrain_real.yaml, 1% of the text) and look at `make eval-checkpoint` per modality before committing GPU time.
+#  - Preparing the data takes a while (tokenizing 898 M bytes: about 15 minutes on one CPU core) and its token arrays need several GB of
+#    RAM (not measured at this size). hf_data.eval_pct and text_pct are percentages.
+hf_data: {github: fabienfrfr/Kairos@datasets, text_pct: 100, eval_pct: 0.1, multimodal_repeat: 1, seed: 0}
+model:
+  d_model: 64
+  n_heads: 4
+  n_layers: 4
+  stride: 3
+  num_modalities: 9
+  num_scales: 4
+  modality_scales:
+    0: [0, 1]
+    8: [0]
+    1: [1, 2]
+    4: [1]
+    3: [2]
+    2: [2, 3]
+    7: [3]
+  intermediate_size: 544
+  moe_intermediate_size: 544
+  use_moe: true
+  n_routed_experts: 7
+  num_local_experts: 7
+  num_experts_per_tok: 1
+  n_shared_experts: 1
+  attnres_block_size: 4
+  use_memory_gate: true
+  share_backbones: true
+  codec_mode: conv
+  codec_conv_channels_per_group: 8
+data:
+  max_len: 1024
+  stride: 3
+  batch_size: 32
+  pack: true
+  modality_scale_factors: {image_caption: 2, video_caption: 4, lidar: 4, audio_caption: 32, control: 8}
+train: {lr: 0.008, mae_epochs: 0, transition_epochs: 0, diffusion_epochs: 1, mask_eps: 0.001, mask_mae_p_max: 0.3,
+  mask_mae_reweight: false, mask_p_max: 1.0, mask_reweight: true, save_every: 2000, eval_every: 1000, eval_batches: 8,
+  run_dir: checkpoints/kairos-multimodal/full_01, hub_repo_id: null, hub_push_every_ckpt: false, hub_private: false,
+  warmup_frac: 0.05, last_ckpt_every: 500}

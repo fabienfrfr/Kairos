@@ -7,6 +7,8 @@ finished runs, so a command that stops at a time limit is simply run again.
 ## Environment (the one used for every reported number)
 
 - CPU only, one core (`nproc` = 1), x86_64, Python 3.12.3, torch 2.15.0 (CPU), transformers 5.23.0.
+- **Pin `transformers==5.23.0`.** With 5.25.1 (what a fresh install picks up) `tests/test_attentions.py` fails (its spy is assigned to a module attribute that is now an
+  `nn.Module`) and `tests/test_generation.py` ends with a segmentation fault; both pass with 5.23.0. This is a compatibility issue with the newer library, not with the experiments.
 - Install torch with `bash scripts/setup_limited_sandbox_torch.sh && source ~/torch_env.sh` (never the GPU wheels;
   do not install torch with its dependencies). `torch.optim.Muon` is needed for the Muon arm (verified on 2.15.0).
 - Run with `HF_HUB_OFFLINE=1` (the scripts set it); no network access is needed.

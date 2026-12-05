@@ -878,7 +878,7 @@ look at per-modality learning. Everything runs on one CPU core with the 3.8M-par
 
 \paragraph{Data audit.} \texttt{keep-it-simple-multimodal}~\citep{keepitsimplemm2026} has 6{,}336 rows with 32$\times$32 images,
 1\,s of audio at 8\,kHz, 6-frame 16$\times$16 video clips, 300-point lidar scans and 1\,024-sample control clips; the text comes from
-\texttt{keep-it-simple}~\citep{keepitsimple2026} (a random 1\% sample of 6{,}406 rows is used). Table~\ref{tab:realtokens} gives the
+\texttt{keep-it-simple}~\citep{keepitsimple2026} (the pilot configuration uses a random $1\%$ sample of its 640{,}646 rows). Table~\ref{tab:realtokens} gives the
 tokens one example needs at the context of 1\,024 tokens.
 
 \begin{table}[t]
@@ -974,9 +974,15 @@ cross-entropies differ for lidar ($2.88$ against $2.12$), audio and control whil
 with a high learning rate the dynamics are sensitive to rounding, and single curves should be read with that spread in mind. Why image, video and
 control do not move, whether because of the resolution kept by the scale factors, the learning rate or the length of the run, is not determined here.
 
-A full run is about 14\,000 steps at batch 4, or about 16 hours on this CPU, so it needs a GPU. A training configuration, commands to
-launch, resume and evaluate it are in the repository (\texttt{configs/pretrain\_real.yaml}, \texttt{docs/TRAINING.md}); the throughput
-on a GPU, the stability of the rate over a long run and the held-out loss per modality after training are not measured.
+\paragraph{Scope of these runs and what they are for.} The datasets in full are 640{,}646 text rows (898\,M bytes, byte-level) and 6{,}336 multimodal rows (5.4\,M tokens at the adjusted scale factors), about 882{,}605 windows of 1\,024 tokens, so that the multimodal rows are 0.6\% of the tokens. Every run reported here used one CPU core and a small fraction of that: the
+30-step start saw 122{,}880 tokens ($0.014\%$ of one pass over everything) and the 400-step curves 1{,}638{,}400 tokens ($0.18\%$), drawn from 8 to 10
+rows per modality (a few thousandths of a percent of the text rows, between $0.2\%$ and $4.6\%$ of each multimodal modality). They are a pilot meant to decide whether an expensive run is worth starting, not
+a training result: they show that the pipeline trains on every modality, how much context an example needs, which rate and scale factors to start from, and which modalities move
+from the untrained value. They also show that image, video and control do not move yet. We would continue to the full run if a pilot of a few thousand steps on a GPU brings the held-out cross-entropy of those three modalities
+clearly below $\ln 290$ and the measured throughput fits the budget; these criteria are a proposal, not measured thresholds. The repository holds two configurations: the pilot with $1\%$ of the text and all the multimodal rows
+(\texttt{configs/pretrain\_real.yaml}, 14\,008 steps per epoch at batch 4 and about 16 hours per epoch on this CPU) and one epoch over $100\%$ of both datasets (\texttt{configs/pretrain\_full.yaml},
+27{,}582 steps at batch 32, without the curriculum since stages are counted in epochs); commands to launch, resume and evaluate them are in \texttt{docs/TRAINING.md}.
+The throughput on a GPU, the stability of the learning rate over a long run and the held-out loss per modality after training are not measured.
 
 \section{Discussion}
 

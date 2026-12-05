@@ -88,3 +88,34 @@ def test_eval_command_reads_a_saved_checkpoint(tmp_path):
     out = readiness.run_eval(args)
     assert set(out["ce"]) == {"train", "heldout"} and out["ce"]["train"]["all"] > 0
     assert {"TEXT", "IMAGE"} <= set(out["ce"]["train"]["by_modality"])
+
+
+def test_full_config_is_one_epoch_over_everything_without_curriculum():
+    from kairos.pipeline import DataConfig, TrainConfig
+
+    cfg = yaml.safe_load((_ROOT / "configs" / "pretrain_full.yaml").read_text())
+    real = _config()
+    assert (
+        cfg["hf_data"]["text_pct"] == 100
+        and cfg["hf_data"]["multimodal_repeat"] == 1
+        and cfg["hf_data"]["github"] == real["hf_data"]["github"]
+    )
+    train = TrainConfig(**cfg["train"])
+    assert (train.mae_epochs, train.transition_epochs, train.diffusion_epochs, train.epochs) == (0, 0, 1, 1)
+    assert (
+        cfg["model"] == real["model"]
+        and cfg["data"]["modality_scale_factors"] == real["data"]["modality_scale_factors"]
+    )
+    assert DataConfig(**cfg["data"]).batch_size == 32 and train.hub_repo_id is None
+    assert "train-full:" in (_ROOT / "Makefile").read_text()
+
+
+def test_dataset_size_file_matches_the_paper_and_the_training_doc():
+    size = json.loads((_ROOT / "docs" / "experiments" / "results" / "dataset_size.json").read_text())
+    tex = (_ROOT / "docs" / "paper" / "kairos_paper.tex").read_text(encoding="utf-8")
+    doc = (_ROOT / "docs" / "TRAINING.md").read_text()
+    braces = lambda n: f"{n:,}".replace(",", "{,}")
+    for value in (size["text"]["rows"], size["multimodal"]["rows"], size["windows_of_1024"]):
+        assert braces(value) in tex and f"{value:,}" in doc, value
+    assert size["total_tokens"] == size["text"]["bytes"] + size["multimodal"]["tokens"]
+    assert f"{size['multimodal']['tokens'] / size['total_tokens'] * 100:.1f}\\%" in tex

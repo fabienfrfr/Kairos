@@ -23,7 +23,8 @@ the config to use another `owner/repo@branch`). To train from the Hub or from lo
 | Check the data and the context fit | `python scripts/check_pretraining_readiness.py data --source hf --spec configs/pretrain_real.yaml` |
 | Measure the GPU: seconds per step, tokens/s, memory per batch size | `make gpu-bench` |
 | Small sample run (batch 4, lr 8e-3) | `make sample-pretrain` or `kairos pretrain configs/pretrain_sample_github.yaml --no-push --name sample` |
-| **Real training** | `make train` (= `kairos pretrain configs/pretrain_real.yaml --no-push --name real_01`) |
+| **Pilot / real training on 1% of the text** | `make train` (= `kairos pretrain configs/pretrain_real.yaml --no-push --name real_01`) |
+| **One epoch over 100% of both datasets** | `make train-full` (= `kairos pretrain configs/pretrain_full.yaml --no-push --name full_01`; read "Scope") |
 | Same with overrides | `make train NAME=real_02 ARGS="--set data.batch_size=32 --set train.lr=0.003 --set hf_data.text_pct=5"` |
 | Resume | rerun the same command (picks up `last.pt` of the run) |
 | Start over | add `--force-restart` to `ARGS` |
@@ -73,6 +74,42 @@ the config to use another `owner/repo@branch`). To train from the Hub or from lo
 - Rerunning the same command prints `found last.pt ... resuming` and continues from step 41.
 - `make eval-checkpoint` on that checkpoint after about 60 steps gave a plain CE of 5.08 on training windows (text 4.11, image 5.58,
   video 5.59, audio 5.69, lidar 5.24, control 5.99; the held-out sample of this small check has only text and image rows).
+
+## Scope: what each run covers, and why the small runs exist
+
+**The datasets in full** (`python scripts/dataset_size.py`, `docs/experiments/results/dataset_size.json`; byte-level, about one token per byte):
+
+| | rows | tokens | share of tokens |
+|---|---:|---:|---:|
+| text (`keep-it-simple`) | 640,646 | 898,413,041 | 99.4% |
+| multimodal (`keep-it-simple-multimodal`, real scale factors) | 6,336 | 5,374,252 | 0.6% |
+| total | 646,982 | 903,787,293 | about 882,605 windows of 1024 |
+
+Text by source (bytes): cosmopedia 58.7% (100,000 rows of about 5 KB), simple-english 35.4%, opus_books en-fr 3.4%, vikidia-fr 2.6%.
+Multimodal tokens: image 79%, control 13.5%, audio 2.8%, lidar 2.4%, video 2.2%.
+
+| Run | Text used | Multimodal used | Passes | Where |
+|---|---|---|---|---|
+| `pretrain_full.yaml` (`make train-full`) | 100% | 100% | 1 epoch, no curriculum | GPU, to do |
+| `pretrain_real.yaml` (`make train`) | random 1% (about 6 400 rows) | 100% | 4 epochs (curriculum 1/1/2) | GPU, to do |
+| 400-step learning curves (paper figure) | 8 rows (0.0012% of the rows) | 8 rows per modality (image 0.18%, audio 3.0%, video 3.2%, lidar 3.7%, control 0.73%) | about 47 passes over 34 windows | **CPU** |
+| 30-step start (paper table) | 10 rows | 10 rows per modality (image 0.22%, audio 3.7%, video 4.0%, lidar 4.6%, control 0.91%) | 40 windows, 30 steps | **CPU** |
+
+Every run I made was on one CPU core, none on a GPU. Tokens seen: the 30-step start saw 122,880 tokens, 0.014% of one epoch over everything; the 400-step run saw 1,638,400 tokens, 0.18% of one epoch.
+One epoch over 100% is about 882,605 windows: 55,163 steps at batch 16, 27,582 at batch 32, 13,791 at batch 64. On this CPU a step of batch 4 takes about 4.1 s (about 1 000 tokens per second),
+which would be about 10 days for one epoch; the GPU throughput is what `make gpu-bench` measures, and the duration is `903,787,293 / tokens per second`.
+
+**Why the small runs were made.** They are a pilot before an expensive run, to decide whether to continue. They check that the pipeline trains on every modality without
+non-finite batches, how many context windows one example needs, which learning rate and scale factors to start from, and whether each modality's plain CE moves
+below the untrained 5.67. What they found: the pipeline works; text and lidar learn; image, video and control did not move in 400 steps; training and unseen curves are close
+(no memorization of rows, no content generalization). They do not say how the full run will end.
+
+**Proposed rule to continue (a proposal, not a measured threshold).** (1) No non-finite batch and a falling loss for text on the GPU. (2) In a pilot of a few thousand steps on the GPU
+(`pretrain_real.yaml`), the held-out plain CE of image, video and control goes below 5.67 by a clear margin (for example 0.1 nat) in `make eval-checkpoint`; if not, change the scale
+factors, the learning rate or the mixture first. (3) `make gpu-bench` shows the full epoch fits the budget.
+
+**The mixture at 100% of the text.** The multimodal rows are 0.6% of the tokens, each seen once among about 882,605 windows. Upsampling them with `hf_data.multimodal_repeat: k` (tested only for
+correctness) gives, for k = 20, about 10.7% multimodal tokens (1,005,898,081 in total). Memory for tokenizing 898 M bytes was not measured; the speed is about 1 MB/s on one core (about 15 minutes).
 
 ## Learning curves (CPU sandbox, 400 steps)
 

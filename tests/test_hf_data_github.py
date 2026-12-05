@@ -94,3 +94,18 @@ def test_text_shuffle_draws_a_random_sample_instead_of_the_first_rows(tmp_path):
     mixed = [r["text"] for r in hf_data.load_hf_examples({**base, "text_shuffle": True})[0] if r["modality"] == "text"]
     assert len(head) == len(mixed) == 6
     assert sorted(head) != sorted(mixed) and set(mixed) <= {f"Q: text {i}" for i in range(30)}
+
+
+def test_multimodal_repeat_upsamples_only_the_multimodal_rows(tmp_path):
+    archive = _zip_with_datasets(tmp_path)
+    base = {
+        "archive_url": archive.as_uri(),
+        "cache_dir": str(tmp_path / "cache"),
+        "text_pct": 100,
+        "eval_pct": 0.0,
+        "seed": 0,
+    }
+    count = lambda spec: [r["modality"] for part in hf_data.load_hf_examples(spec) for r in part]
+    once, thrice = count(base), count({**base, "multimodal_repeat": 3})
+    assert once.count("text") == thrice.count("text") == 30
+    assert once.count("imu") == 10 and thrice.count("imu") == 30
