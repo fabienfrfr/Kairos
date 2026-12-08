@@ -974,6 +974,50 @@ cross-entropies differ for lidar ($2.88$ against $2.12$), audio and control whil
 with a high learning rate the dynamics are sensitive to rounding, and single curves should be read with that spread in mind. Why image, video and
 control do not move, whether because of the resolution kept by the scale factors, the learning rate or the length of the run, is not determined here.
 
+\paragraph{Scale factors by modality.} The scale factors of Table~\ref{tab:realtokens} were chosen so that an example fits a window, not by measuring
+learning. Table~\ref{tab:scalegrid} and Figure~\ref{fig:scalegrid} give a first, small grid for the three modalities that did not move in the mixed run: each
+modality is trained alone for 50 steps (batch 2, learning rate $8\times10^{-3}$, 8 real rows, evaluated every 10 steps on those rows and on 8 others) at the
+current factor and at one factor on each side. The cross-entropy per token is not comparable across factors, which change the number of tokens and the
+resolution kept, so the rows say whether a modality learns at a given factor, not which factor is best.
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{lrrrrr}
+\toprule
+Modality & Factor & Tokens/row & Training CE & Unseen CE & Steps to half the drop \\
+\midrule
+Image & 1 & 3293 & 5.68 $\to$ 5.47 & 5.68 $\to$ 5.66 & 10 \\
+Image & 2 & 973 & 5.68 $\to$ 5.32 & 5.68 $\to$ 5.72 & 10 \\
+Image & 4 & 389 & 5.69 $\to$ 5.12 & 5.68 $\to$ 5.95 & 20 \\
+Video & 2 & 1364 & 5.66 $\to$ 4.85 & 5.66 $\to$ 6.45 & 10 \\
+Video & 4 & 476 & 5.65 $\to$ 4.94 & 5.65 $\to$ 6.31 & 10 \\
+Video & 8 & 248 & 5.63 $\to$ 4.57 & 5.66 $\to$ 6.23 & 20 \\
+Control & 4 & 1171 & 5.69 $\to$ 5.50 & 5.69 $\to$ 5.57 & 20 \\
+Control & 8 & 659 & 5.70 $\to$ 5.49 & 5.69 $\to$ 5.63 & 20 \\
+Control & 16 & 403 & 5.69 $\to$ 5.37 & 5.69 $\to$ 5.80 & 20 \\
+\bottomrule
+\end{tabular}
+\caption{Scale-factor grid, each modality trained alone for 50 steps: plain cross-entropy at step 0 $\to$ 50 on the training windows and on unseen
+rows (untrained value $5.67$), and the first evaluated step at which half of the final drop on the training windows is reached
+(\nolinkurl{docs/experiments/results/scale_grid/}).}
+\label{tab:scalegrid}
+\end{table}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\linewidth]{fig_scale_grid.pdf}
+    \caption{Loss curves of the scale-factor grid: training windows (solid) and unseen rows (dashed) for each factor; dotted line: $\ln 290$.}
+    \label{fig:scalegrid}
+\end{figure}
+
+Trained alone, image and video fall on the training windows by $0.2$ to $1.1$ nats within 20 steps, more with coarser factors (fewer tokens to fit), but on unseen rows
+the cross-entropy ends at the untrained value (image, factor 1: $5.66$) or above it for every factor (up to 6.45 for video): the model memorizes its eight rows and
+predicts other rows worse than an untrained model, so no factor tried makes image or video generalize in this budget. Control moves least (training 5.50, 5.49 and 5.37;
+unseen 5.57, 5.63 and 5.80), and its finest factor, 4, is the only one ending below the untrained value on unseen rows, by $0.12$: a weak hint that
+control may need a finer factor than the current 8. The grid covers three modalities, three factors, 50 steps, one seed and a fixed learning rate; factors and rate were not
+crossed, audio, lidar and text were not included, and the curves have only six points.
+
 \paragraph{Scope of these runs and what they are for.} The datasets in full are 640{,}646 text rows (898\,M bytes, byte-level) and 6{,}336 multimodal rows (5.4\,M tokens at the adjusted scale factors), about 882{,}605 windows of 1\,024 tokens, so that the multimodal rows are 0.6\% of the tokens. Every run reported here used one CPU core and a small fraction of that: the
 30-step start saw 122{,}880 tokens ($0.014\%$ of one pass over everything) and the 400-step curves 1{,}638{,}400 tokens ($0.18\%$), drawn from 8 to 10
 rows per modality (a few thousandths of a percent of the text rows, between $0.2\%$ and $4.6\%$ of each multimodal modality). They are a pilot meant to decide whether an expensive run is worth starting, not

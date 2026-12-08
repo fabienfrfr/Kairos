@@ -111,6 +111,29 @@ factors, the learning rate or the mixture first. (3) `make gpu-bench` shows the 
 **The mixture at 100% of the text.** The multimodal rows are 0.6% of the tokens, each seen once among about 882,605 windows. Upsampling them with `hf_data.multimodal_repeat: k` (tested only for
 correctness) gives, for k = 20, about 10.7% multimodal tokens (1,005,898,081 in total). Memory for tokenizing 898 M bytes was not measured; the speed is about 1 MB/s on one core (about 15 minutes).
 
+## Scale factors by modality (grid, CPU sandbox)
+
+`python scripts/modality_scale_grid.py run` (about 12 minutes on one core; rerun to resume), then `table` and `plot` (figure `docs/paper/fig_scale_grid.pdf`). Each modality is
+trained alone for 50 steps (batch 2, lr 8e-3, 8 real rows, 8 others as unseen rows) at three factors. Results (`docs/experiments/results/scale_grid/`, `scale_grid_summary.json`):
+
+| Modality | Factor | Tokens/row | Train CE start -> end | Unseen CE start -> end | Steps to half the train drop |
+|---|---:|---:|---|---|---:|
+| image_caption | 1 | 3293 | 5.68 -> 5.47 | 5.68 -> 5.66 | 10 |
+| image_caption | 2 | 973 | 5.68 -> 5.32 | 5.68 -> 5.72 | 10 |
+| image_caption | 4 | 389 | 5.69 -> 5.12 | 5.68 -> 5.95 | 20 |
+| video_caption | 2 | 1364 | 5.66 -> 4.85 | 5.66 -> 6.45 | 10 |
+| video_caption | 4 | 476 | 5.65 -> 4.94 | 5.65 -> 6.31 | 10 |
+| video_caption | 8 | 248 | 5.63 -> 4.57 | 5.66 -> 6.23 | 20 |
+| control | 4 | 1171 | 5.69 -> 5.50 | 5.69 -> 5.57 | 20 |
+| control | 8 | 659 | 5.70 -> 5.49 | 5.69 -> 5.63 | 20 |
+| control | 16 | 403 | 5.69 -> 5.37 | 5.69 -> 5.80 | 20 |
+
+- Trained alone, image and video fall on the training windows (by 0.2 to 1.1 nats within 20 steps), more with coarser factors, but end at the untrained 5.67 (image, factor 1: 5.66) or above it on unseen rows: memorization of the 8 rows, no
+  generalization, whatever the factor. Control moves least; its finest factor (4) is the only one below 5.67 on unseen rows (by 0.12).
+- The CE per token is not comparable across factors (the number of tokens and the resolution kept change): the table says whether a modality learns, not which factor is best.
+- Not done: audio, lidar and text; factors crossed with the learning rate; more than 50 steps; seeds. To extend it, edit `GRID` and `--steps` in `scripts/modality_scale_grid.py`; on a GPU this
+  takes minutes. The current factors in `pretrain_real.yaml` are unchanged: the evidence is too weak to change them.
+
 ## Learning curves (CPU sandbox, 400 steps)
 
 `scripts/learning_curves.py` trains the model of `pretrain_real.yaml` on 34 windows made from 8 real rows per modality and, every 25 steps, measures

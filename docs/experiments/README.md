@@ -7,8 +7,8 @@ finished runs, so a command that stops at a time limit is simply run again.
 ## Environment (the one used for every reported number)
 
 - CPU only, one core (`nproc` = 1), x86_64, Python 3.12.3, torch 2.15.0 (CPU), transformers 5.23.0.
-- **Pin `transformers==5.23.0`.** With 5.25.1 (what a fresh install picks up) `tests/test_attentions.py` fails (its spy is assigned to a module attribute that is now an
-  `nn.Module`) and `tests/test_generation.py` ends with a segmentation fault; both pass with 5.23.0. This is a compatibility issue with the newer library, not with the experiments.
+- `transformers`: results and tests were obtained with 5.23.0 and the suite passes with the latest release tried (5.26.0). Releases >= 5.25 needed two fixes, made in this repository: a test spy had to become a
+  `nn.Module` (the fallback kernel is now wrapped in one), and `kairos/_compat.py` skips a CUDA probe that segfaults on a CPU-only machine with a CUDA-built torch.
 - Install torch with `bash scripts/setup_limited_sandbox_torch.sh && source ~/torch_env.sh` (never the GPU wheels;
   do not install torch with its dependencies). `torch.optim.Muon` is needed for the Muon arm (verified on 2.15.0).
 - Run with `HF_HUB_OFFLINE=1` (the scripts set it); no network access is needed.
@@ -34,6 +34,7 @@ Bit-exactness is not claimed across other hardware, thread counts or torch versi
 | Pretraining readiness on dataset-schema rows (4 learning rates; GPU continuation in `rtx_quickstart.md`) | `python scripts/check_pretraining_readiness.py train --per-modality 14 --lr 0.008` | 1 per rate | 200 s | `results/pretraining_readiness_lr*.json` | not in the paper | `pretraining_readiness.md` |
 | Training start on real rows (2 learning rates) | `python scripts/check_pretraining_readiness.py train --source hf --max-per-modality 10 --batch-size 4 --lr 0.008` | 1 per rate | 230 s | `results/pretraining_real_lr*.json`, `results/pretraining_real_tokens_*.json` (`... data --source hf --out`) | Results, readiness | `pretraining_readiness.md` |
 | Per-modality learning curves on real rows (400 steps, memorization vs unseen) | `python scripts/learning_curves.py run --steps 400 --rows 8 --eval-every 25` | 1 (resumable) | about 40 min | `results/learning_curves_real.json`, `results/learning_curves_real_replicate.json` | Results, readiness (Figure) | `pretraining_readiness.md` |
+| Scale factors by modality, each modality alone (9 runs, 50 steps) | `python scripts/modality_scale_grid.py run` | 9 | about 12 min in all | `results/scale_grid/`, `results/scale_grid_summary.json` | Results, readiness (Figure, Table) | `docs/TRAINING.md` |
 | Optimizer and noise sampling | `python scripts/run_training_algorithms.py sweep`, then `final` | 42 + 20 | 80 s / 207 s | `results/training_algorithms.jsonl` | Results, training algorithm | `training_algorithms.md` |
 
 (`...` is `python scripts/run_convergence_experiments.py`.) Add `--budget-s 250` to stop starting runs before the 300 s

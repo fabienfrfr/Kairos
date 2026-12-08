@@ -105,4 +105,4 @@ this sweep's configs.
 
 From the learning curves, modalities do not converge to the same level (text 3.5 and lidar 2.9 nats, image, video and control near the untrained 5.67). A table per modality of the
 starting value, the final value and the convergence speed (for example steps to reach half of the drop, or the slope over the first 100 steps) would help to understand
-why, and to choose per-modality scale factors, mixture weights and learning rates. The data for it are in `docs/experiments/results/learning_curves_real.json`; not done yet.
+why, and to choose per-modality scale factors, mixture weights and learning rates. The data for it are in `docs/experiments/results/learning_curves_real.json`; a first small version is the scale-factor grid of `docs/TRAINING.md` (3 modalities, 50 steps); the full map is not done.

@@ -220,13 +220,17 @@ def test_deltanet_bidir_effect():
     assert not torch.allclose(out_f, out_b, atol=1e-3)
 
 
-class _CuSeqlensSpy:
-    """Stand-in for chunk_gated_delta_rule: records args, returns a shape-correct zero output."""
+class _CuSeqlensSpy(torch.nn.Module):
+    """Stand-in for chunk_gated_delta_rule: records args, returns a shape-correct zero output.
+
+    A Module because recent transformers wrap their fallback kernel in one, and a registered child module can only be replaced by a Module.
+    """
 
     def __init__(self):
+        super().__init__()
         self.calls = []
 
-    def __call__(self, q, k, v, g, beta, **kwargs):
+    def forward(self, q, k, v, g, beta, **kwargs):
         self.calls.append({"q_shape": tuple(q.shape), "cu_seqlens": kwargs["cu_seqlens"].clone()})
         return v.new_zeros(v.shape), None
 

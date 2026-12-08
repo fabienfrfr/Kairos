@@ -36,6 +36,14 @@ def split_rows(examples: list, rows: int) -> tuple[list, list]:
     return train, held
 
 
+def scale_factors_of(args) -> dict:
+    """--scale-factors JSON if given, else the real-data factors (hf) or the synthetic-study ones."""
+    given = getattr(args, "scale_factors", None)
+    if given:
+        return json.loads(given)
+    return rd.REAL_SCALE_FACTORS if args.source == "hf" else rd.DEFAULT_SCALE_FACTORS
+
+
 def select_rows(args) -> tuple[list, list]:
     """Training and held-out rows; cached in the work folder so that a resumed call does not reload the datasets."""
     cache = Path(args.work) / "rows.pkl"
@@ -47,10 +55,14 @@ def select_rows(args) -> tuple[list, list]:
         from kairos.hf_data import load_hf_examples
 
         spec = yaml.safe_load(Path(args.spec).read_text())["hf_data"]
+        if getattr(args, "modality", None) not in (None, "text"):
+            spec = {**spec, "text_pct": 0}  # a single multimodal modality needs none of the text
         examples = load_hf_examples(spec)[0]
     else:
         rows = rd.synthetic_rows(args.rows * 2, 0)
         examples = [r for name in rd.MODALITIES for r in rows[name]]
+    if getattr(args, "modality", None):
+        examples = [e for e in examples if e["modality"] == args.modality]
     pair = split_rows(examples, args.rows)
     Path(args.work).mkdir(parents=True, exist_ok=True)
     cache.write_bytes(pickle.dumps(pair))
@@ -94,7 +106,7 @@ def run(args) -> dict:
     started = time.time()
     train_rows, held_rows = select_rows(args)
     pipe = rd.build_pipeline_from_config(
-        train_rows, held_rows, args.batch_size, rd.REAL_SCALE_FACTORS if args.source == "hf" else rd.DEFAULT_SCALE_FACTORS,
+        train_rows, held_rows, args.batch_size, scale_factors_of(args),
         str(Path(args.work) / "pipe"), args.lr, False, args.config,
     )  # fmt: skip
     pipe.build()
@@ -162,6 +174,8 @@ def run(args) -> dict:
         "params": rd.parameter_counts(pipe.model),
         "windows": {"train": n, "heldout": len(pipe.eval_dataset) if hasattr(pipe, "eval_dataset") else None},
         "modality_token_share": rd.modality_token_share(pipe.dataset),
+        "train_tokens": sum(int(pipe.dataset[i]["mask"].sum()) for i in range(n)),
+        "train_rows": len(train_rows),
         "device": rd.device_info(pipe),
         "log": log,
     }
@@ -248,6 +262,10 @@ def main() -> None:
     parser.add_argument("--ckpt-every", type=int, default=10)
     parser.add_argument(
         "--budget-s", type=float, default=240, help="stop cleanly after this many seconds (resume by rerunning)"
+    )
+    parser.add_argument("--modality", default=None, help="train and evaluate on the rows of this modality only")
+    parser.add_argument(
+        "--scale-factors", default=None, help='JSON, e.g. {"image_caption": 4}; default: the real-data factors'
     )
     parser.add_argument("--stop-after", type=int, default=None, help="stop cleanly after this step (used by tests)")
     parser.add_argument("--work", default="/tmp/learning_curves", help="checkpoint and row cache folder")

@@ -1,5 +1,9 @@
 """KairosFM: less parameters, more signal."""
 
+from ._compat import patch_cuda_stream_capture_probe
+
+patch_cuda_stream_capture_probe()  # must run before transformers builds any model output
+
 from .modeling import KairosConfig, KairosDiffusionFM, KairosMemoryGate, KairosMultiCache, gate_memory_bank
 from .pipeline import DataConfig, KairosMultimodalPipeline, TrainConfig
 from .tokenizer import KairosTokenizer, Modality
