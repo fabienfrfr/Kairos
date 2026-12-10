@@ -6,6 +6,13 @@ rungs: 3
 max_candidates: 16
 fixed: {}  # overrides applied to every run, e.g. {data.batch_size: 2} for a CPU trial
 stages:
+  - name: overfit
+    mode: overfit  # one example per modality, train = held-out; CE must fall below max_ce or max_ratio * start
+    steps: 300
+    factors: [1]  # tried besides the current factor, to tell the codec from the model
+    max_ce: 0.5
+    max_ratio: 0.1
+    space: {train.noise_kind: [uniform, mask]}
   - name: noise
     mode: mixed
     space: {train.noise_kind: [uniform, mask]}

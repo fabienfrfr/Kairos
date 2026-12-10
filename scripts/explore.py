@@ -36,6 +36,10 @@ class Budget(Exception):
     pass
 
 
+class Stop(Exception):
+    pass
+
+
 def log(msg: str) -> None:
     """Timestamped line on the console (above the bars) and in results/explore/explore.log."""
     line = f"[{time.strftime('%H:%M:%S')}] {msg}"
@@ -230,7 +234,9 @@ class Explorer:
             held += he
         return train, held
 
-    def run_one(self, stage: str, target: str, overrides: dict, seed: int, steps: int) -> dict:
+    def run_one(
+        self, stage: str, target: str, overrides: dict, seed: int, steps: int, rows: tuple | None = None
+    ) -> dict:
         full = {**self.state["overrides"], **overrides}
         scale = dict(self.state["scale"])
         if "scale" in overrides:
@@ -246,7 +252,7 @@ class Explorer:
         work.mkdir(parents=True, exist_ok=True)
         cfg = apply_overrides(self.base, full)
         (work / "config.yaml").write_text(yaml.safe_dump(cfg))
-        (work / "rows.pkl").write_bytes(pickle.dumps(self.rows_for(target, full)))
+        (work / "rows.pkl").write_bytes(pickle.dumps(rows or self.rows_for(target, full)))
         batch = int(
             full.get(
                 "data.batch_size",
@@ -350,27 +356,77 @@ class Explorer:
         self.state_path.write_text(json.dumps(self.state, indent=1))
         return out
 
+    def run_overfit(self, stage: dict) -> dict:
+        """Stage 0: each modality memorises one example (train = held-out = that row); CE must collapse."""
+        name, out, failed = stage["name"], {}, []
+        thr, ratio = stage.get("max_ce", 0.5), stage.get("max_ratio", 0.1)
+        variants = [dict(zip(stage["space"], v, strict=True)) for v in itertools.product(*stage["space"].values())]
+        for m in self.rows:
+            one = (self.rows[m][0][:1], self.rows[m][0][:1])
+            factors = [None] if m == "text" else sorted({self.state["scale"][m], *stage.get("factors", [])})
+            todo = [(v, f) for v in variants for f in factors]
+            out[m] = {}
+            with self.bar(f"{name} {m} ({stage['steps']} steps)", len(todo)) as bar:
+                for v, f in todo:
+                    ov = {**v, "data.batch_size": 1, **({"scale": f} if f else {})}
+                    ce = []
+                    for seed in range(self.plan["seeds"]):
+                        r = self.run_one(name, m, ov, seed, stage["steps"], rows=one)
+                        start, end = (r["log"][i]["ce"]["train"]["by_modality"][KEY[m]] for i in (0, -1))
+                        ce.append((start, end))
+                        bar.update(1)
+                    start, end = statistics.fmean(c[0] for c in ce), statistics.fmean(c[1] for c in ce)
+                    ok = end < thr or end < ratio * start
+                    key = json.dumps({**v, "scale": f}, sort_keys=True)
+                    out[m][key] = {"start": start, "end": end, "pass": ok}
+                    log(f"{name} {m} {key}: CE {start:.2f} -> {end:.2f} {'PASS' if ok else 'FAIL'}")
+                    if not ok:
+                        failed.append(f"{m} {key}")
+        self.state["stages"][name] = out
+        self.state["done"].append(name)
+        self.state_path.write_text(json.dumps(self.state, indent=1))
+        if failed and stage.get("stop_on_fail", True):
+            log(f"{len(failed)} variant(s) cannot memorise one example; check them, then rerun to continue anyway")
+            raise Stop
+        return out
+
     def run(self, only: str | None) -> None:
         RESULTS.mkdir(parents=True, exist_ok=True)
         for stage in self.plan["stages"]:
             if (only and stage["name"] != only) or (not only and stage["name"] in self.state["done"]):
                 continue
             log(f"=== stage {stage['name']} ({stage['mode']}) ===")
-            self.run_stage(stage)
+            if stage["mode"] == "overfit":
+                self.run_overfit(stage)
+            else:
+                self.run_stage(stage)
+            (RESULTS / "report.md").write_text(report(self.state) + "\n")
         (RESULTS / "report.md").write_text(report(self.state) + "\n")
 
 
 def report(state: dict) -> str:
+    fit = ["| Modality | Variant | CE start | CE end | Memorised |", "|---|---|---:|---:|---|"]
+    for stage, targets in state["stages"].items():
+        for target, r in targets.items():
+            if "winner" not in r:
+                fit += [
+                    f"| {target} | {k} | {v['start']:.2f} | {v['end']:.2f} | {'yes' if v['pass'] else 'NO'} |"
+                    for k, v in r.items()
+                ]
     lines = [
         "| Stage | Target | Winner | Gain winner | Current | Gain current | Adopted |",
         "|---|---|---|---:|---|---:|---|",
     ]
     for stage, targets in state["stages"].items():
         for target, r in targets.items():
+            if "winner" not in r:
+                continue
             lines.append(
                 f"| {stage} | {target} | {json.dumps(r['winner'])} | {statistics.fmean(r['gain_new']):+.3f} "
                 f"| {json.dumps(r['current'])} | {statistics.fmean(r['gain_current']):+.3f} | {'yes' if r['adopt'] else 'no'} |"
             )
+    if len(fit) > 2:
+        lines = fit + [""] + lines
     lines += ["", f"Retained: {json.dumps(state['overrides'])}, scale factors {json.dumps(state['scale'])}"]
     return "\n".join(lines)
 
@@ -410,6 +466,8 @@ def main(argv: list[str] | None = None) -> None:
         explorer.run(opts.stage)
     except Budget:
         log("budget reached; rerun the same command to resume")
+        return
+    except Stop:
         return
     print(report(explorer.state))
 

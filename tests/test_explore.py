@@ -47,7 +47,7 @@ def test_explore_plan_covers_every_stage_in_order():
     import yaml
 
     plan = yaml.safe_load((Path(__file__).parents[1] / "configs" / "explore.yaml").read_text())
-    assert [s["name"] for s in plan["stages"]] == ["noise", "scale", "optim", "mixture", "capacity"]
+    assert [s["name"] for s in plan["stages"]] == ["overfit", "noise", "scale", "optim", "mixture", "capacity"]
 
 
 def test_log_prints_and_appends_a_timestamped_line(tmp_path, monkeypatch, capsys):
@@ -63,3 +63,12 @@ def test_device_report_names_the_build_and_whether_a_gpu_is_visible():
     torch = pytest.importorskip("torch")
     line, gpu = ex.device_report()
     assert line.startswith(f"torch {torch.__version__}") and gpu == torch.cuda.is_available()
+
+
+def test_report_lists_the_overfit_check_before_the_search():
+    state = {
+        "overrides": {}, "scale": {"lidar": 4}, "done": ["overfit"],
+        "stages": {"overfit": {"lidar": {'{"scale": 4}': {"start": 5.7, "end": 0.3, "pass": True}}}},
+    }  # fmt: skip
+    text = ex.report(state)
+    assert '| lidar | {"scale": 4} | 5.70 | 0.30 | yes |' in text and text.index("Memorised") < text.index("Winner")
