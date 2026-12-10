@@ -17,6 +17,7 @@ from pathlib import Path
 
 import numpy as np
 import yaml
+from tqdm import tqdm
 
 ROOT = Path(__file__).parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -33,6 +34,15 @@ KEY = {
 
 class Budget(Exception):
     pass
+
+
+def log(msg: str) -> None:
+    """Timestamped line on the console (above the bars) and in results/explore/explore.log."""
+    line = f"[{time.strftime('%H:%M:%S')}] {msg}"
+    tqdm.write(line)
+    RESULTS.mkdir(parents=True, exist_ok=True)
+    with (RESULTS / "explore.log").open("a") as fh:
+        fh.write(line + "\n")
 
 
 def _psnr(ref: np.ndarray, approx: np.ndarray, peak: float) -> float:
@@ -215,6 +225,7 @@ class Explorer:
             return done
         if self.deadline - time.time() < 30:
             raise Budget
+        t0 = time.time()
         work = Path(self.opts.work) / stage / name
         work.mkdir(parents=True, exist_ok=True)
         cfg = apply_overrides(self.base, full)
@@ -237,7 +248,9 @@ class Explorer:
         if not result["complete"]:
             raise Budget
         result["scale"] = scale
+        result["seconds"] = time.time() - t0
         out.write_text(json.dumps(result, indent=1))
+        log(f"{stage} {target} {json.dumps(overrides)} seed {seed}: {steps} steps in {result['seconds']:.0f}s")
         return result
 
     def gain(self, result: dict, target: str) -> float:
@@ -246,8 +259,17 @@ class Explorer:
         mods = [target] if target != "mixed" else [m for m in self.rows if KEY[m] in ce]
         return statistics.fmean(self.floor(m, None if m == "text" else result["scale"][m]) - ce[KEY[m]] for m in mods)
 
-    def score(self, stage: str, target: str, overrides: dict, steps: int) -> list[float]:
-        return [self.gain(self.run_one(stage, target, overrides, s, steps), target) for s in range(self.plan["seeds"])]
+    def score(self, stage: str, target: str, overrides: dict, steps: int, bar: tqdm | None = None) -> list[float]:
+        gains = []
+        for s in range(self.plan["seeds"]):
+            gains.append(self.gain(self.run_one(stage, target, overrides, s, steps), target))
+            if bar is not None:
+                bar.update(1)
+                bar.set_postfix(last=f"{gains[-1]:+.3f}")
+        return gains
+
+    def bar(self, desc: str, n: int) -> tqdm:
+        return tqdm(total=n * self.plan["seeds"], desc=desc, unit="run", dynamic_ncols=True)
 
     def admissible(self, target: str, overrides: dict) -> bool:
         if "scale" not in overrides:
@@ -257,10 +279,15 @@ class Explorer:
 
     def halving(self, stage: str, target: str, cands: list[dict]) -> tuple[dict, int]:
         cands = [c for c in cands if self.admissible(target, c)]
+        log(f"{stage} {target}: {len(cands)} admissible candidates x {self.plan['seeds']} seeds")
         steps = self.plan["steps"]
         for rung in range(self.plan["rungs"]):
-            scores = {json.dumps(c, sort_keys=True): self.score(stage, target, c, steps) for c in cands}
+            with self.bar(f"{stage} {target} rung {rung + 1}/{self.plan['rungs']} ({steps} steps)", len(cands)) as bar:
+                scores = {json.dumps(c, sort_keys=True): self.score(stage, target, c, steps, bar) for c in cands}
             ranked = [json.loads(k) for k in keep_half(scores)]
+            best = json.dumps(ranked[0], sort_keys=True)
+            log(f"{stage} {target} rung {rung + 1}: kept {len(ranked)}/{len(cands)}, best {best} "
+                f"gain {statistics.fmean(scores[best]):+.3f}")  # fmt: skip
             if len(ranked) == 1 or rung + 1 == self.plan["rungs"]:
                 return ranked[0], steps
             cands, steps = ranked, steps * 2
@@ -288,8 +315,9 @@ class Explorer:
         for target, cands in candidates(stage, self.plan["max_candidates"]).items():
             winner, steps = self.halving(name, target, cands)
             current = self.current_of(target, winner)
-            new = self.score(f"{name}_confirm", target, winner, steps * 2)
-            old = self.score(f"{name}_confirm", target, current, steps * 2)
+            with self.bar(f"{name} {target} confirm ({steps * 2} steps)", 2) as bar:
+                new = self.score(f"{name}_confirm", target, winner, steps * 2, bar)
+                old = self.score(f"{name}_confirm", target, current, steps * 2, bar)
             spread = statistics.pstdev(new + old) if len(new + old) > 1 else 0.0
             adopt = winner != current and statistics.fmean(new) - statistics.fmean(old) > spread
             chosen = winner if adopt else current
@@ -298,6 +326,8 @@ class Explorer:
                     self.state["scale"][target] = value
                 else:
                     self.state["overrides"][key] = value
+            log(f"{name} {target}: {'ADOPT' if adopt else 'keep'} {json.dumps(chosen)} "
+                f"(new {statistics.fmean(new):+.3f} vs current {statistics.fmean(old):+.3f}, std {spread:.3f})")  # fmt: skip
             out[target] = {"winner": winner, "current": current, "gain_new": new, "gain_current": old, "adopt": adopt}
         self.state["stages"][name] = out
         self.state["done"].append(name)
@@ -309,6 +339,7 @@ class Explorer:
         for stage in self.plan["stages"]:
             if (only and stage["name"] != only) or (not only and stage["name"] in self.state["done"]):
                 continue
+            log(f"=== stage {stage['name']} ({stage['mode']}) ===")
             self.run_stage(stage)
         (RESULTS / "report.md").write_text(report(self.state) + "\n")
 
@@ -358,7 +389,7 @@ def main(argv: list[str] | None = None) -> None:
         explorer.measure()
         explorer.run(opts.stage)
     except Budget:
-        print("budget reached; rerun the same command to resume")
+        log("budget reached; rerun the same command to resume")
         return
     print(report(explorer.state))
 

@@ -48,3 +48,12 @@ def test_explore_plan_covers_every_stage_in_order():
 
     plan = yaml.safe_load((Path(__file__).parents[1] / "configs" / "explore.yaml").read_text())
     assert [s["name"] for s in plan["stages"]] == ["noise", "scale", "optim", "mixture", "capacity"]
+
+
+def test_log_prints_and_appends_a_timestamped_line(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(ex, "RESULTS", tmp_path)
+    ex.log("stage noise")
+    ex.log("done")
+    lines = (tmp_path / "explore.log").read_text().splitlines()
+    assert len(lines) == 2 and lines[0].endswith("stage noise") and lines[0].startswith("[")
+    assert "done" in capsys.readouterr().out
