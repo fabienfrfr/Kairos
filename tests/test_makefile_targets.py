@@ -28,3 +28,7 @@ def test_default_test_target_stays_fast():
 
 def test_explore_target_runs_the_staged_search():
     assert "scripts/explore.py run" in _recipe("explore")
+
+
+def test_training_targets_keep_the_rocm_torch_build():
+    assert "$(UV_TORCH_EXTRA)" in _recipe("explore")

@@ -97,6 +97,14 @@ def evaluate(pipe, eval_batches: int) -> dict:
     return ce
 
 
+def _step_bar(args, step: int):
+    if not getattr(args, "progress", False):
+        return None
+    from tqdm import tqdm
+
+    return tqdm(total=args.steps, initial=step, desc="  steps", unit="step", leave=False, dynamic_ncols=True)
+
+
 def run(args) -> dict:
     import torch
     from torch.utils.data import default_collate
@@ -130,6 +138,7 @@ def run(args) -> dict:
         )
     pipe.model.train()
     stopped = False
+    bar = _step_bar(args, step)
     while step < args.steps:
         if time.time() - started > args.budget_s or (args.stop_after is not None and step >= args.stop_after):
             stopped = True
@@ -146,6 +155,9 @@ def run(args) -> dict:
         pipe._optimizer_step(loss, opt, sched)
         step += 1
         losses.append(value)
+        if bar is not None:
+            bar.update(1)
+            bar.set_postfix(loss=f"{value:.3f}")
         if step % args.eval_every == 0 or step == args.steps:
             pipe.model.eval()
             row = {"step": step, "train_loss": sum(losses) / len(losses), "lr": opt.param_groups[0]["lr"]}
@@ -160,6 +172,8 @@ def run(args) -> dict:
                  "elapsed": elapsed + time.time() - started},
                 state_path,
             )  # fmt: skip
+    if bar is not None:
+        bar.close()
     if stopped:  # keep the progress of the steps since the last checkpoint
         torch.save(
             {"model": pipe.model.state_dict(), "opt": opt.state_dict(), "sched": sched.state_dict(),

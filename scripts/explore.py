@@ -108,6 +108,22 @@ def candidates(stage: dict, max_candidates: int, seed: int = 0) -> dict[str, lis
     return out
 
 
+def device_report() -> tuple[str, bool]:
+    """One line on the torch build and the device training will use; True when a GPU is visible."""
+    import torch
+
+    build = (
+        f"ROCm {torch.version.hip}"
+        if torch.version.hip
+        else f"CUDA {torch.version.cuda}"
+        if torch.version.cuda
+        else "CPU"
+    )
+    if torch.cuda.is_available():
+        return f"torch {torch.__version__} ({build}), GPU: {torch.cuda.get_device_name(0)}", True
+    return f"torch {torch.__version__} ({build}), no GPU visible: training on CPU", False
+
+
 def apply_overrides(cfg: dict, overrides: dict) -> dict:
     """Dotted keys into a copy of the config; model.codec expands to the codec fields, scale and mix.* are skipped."""
     cfg = copy.deepcopy(cfg)
@@ -240,7 +256,7 @@ class Explorer:
         args = argparse.Namespace(
             command="run", source=self.opts.source, spec=self.opts.spec, config=str(work / "config.yaml"),
             rows=self.plan["rows"], steps=steps, batch_size=batch, lr=float(cfg["train"]["lr"]), seed=seed,
-            eval_every=max(1, steps // 10), eval_batches=16, ckpt_every=10, budget_s=self.deadline - time.time(),
+            eval_every=max(1, steps // 10), eval_batches=16, ckpt_every=max(10, steps // 4), progress=True, budget_s=self.deadline - time.time(),
             stop_after=None, work=str(work), out=str(out), data=None,
             modality=None if target == "mixed" else target, scale_factors=json.dumps(scale),
         )  # fmt: skip
@@ -379,6 +395,10 @@ def main(argv: list[str] | None = None) -> None:
     if opts.command == "report":
         print(report(json.loads((RESULTS / "state.json").read_text())))
         return
+    line, gpu = device_report()
+    log(line)
+    if not gpu:
+        log("AMD GPU? run `make explore ROCM=1` or `uv sync --extra rocm --no-group cuda` first")
     explorer = Explorer(opts, plan)
     if opts.command == "measure":
         for e in explorer.measure():

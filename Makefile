@@ -15,7 +15,7 @@ export
 
 # ROCm (AMD) vs CUDA/CPU: auto-detect at build time.
 # Force with: make notebook ROCM=1   (or ROCM=0 for CUDA/CPU machines like Kaggle)
-ROCM ?= $(shell command -v rocm-smi >/dev/null 2>&1 && echo 1 || echo 0)
+ROCM ?= $(shell (command -v rocm-smi || command -v amd-smi || test -d /opt/rocm) >/dev/null 2>&1 && echo 1 || echo 0)
 ifeq ($(ROCM),1)
 UV_TORCH_EXTRA := --extra rocm --no-group cuda
 else
@@ -86,7 +86,7 @@ train-full: ## One epoch over 100% of both datasets, no push (NAME=full_01 ARGS=
 	uv run $(UV_TORCH_EXTRA) kairos pretrain configs/pretrain_full.yaml --no-push --name $(or $(NAME),full_01) $(ARGS)
 
 eval-checkpoint: ## Plain CE per modality of a checkpoint on real rows (CKPT=checkpoints/kairos-multimodal/real_01/checkpoints/last.pt)
-	uv run python scripts/check_pretraining_readiness.py eval --source hf --spec configs/pretrain_real.yaml --config configs/pretrain_real.yaml --checkpoint $(CKPT) --out eval_$(notdir $(CKPT)).json
+	uv run $(UV_TORCH_EXTRA) python scripts/check_pretraining_readiness.py eval --source hf --spec configs/pretrain_real.yaml --config configs/pretrain_real.yaml --checkpoint $(CKPT) --out eval_$(notdir $(CKPT)).json
 
 sample-pretrain: ## Small multimodal sample run on the local datasets (run fetch-datasets first)
 	uv run $(UV_TORCH_EXTRA) kairos pretrain configs/pretrain_sample.yaml --no-push --name sample
@@ -98,13 +98,13 @@ mirror-datasets: ## Like datasets-branch but only commits locally in OUT (OUT=..
 	uv run python scripts/mirror_datasets_to_github.py --out $(or $(OUT),../kairos-data) --text-rows $(or $(TEXT_ROWS),20000)
 
 gpu-bench: ## Seconds/step, tokens/s and peak GPU memory per batch size on the real datasets (needs fetch-datasets)
-	uv run python scripts/check_pretraining_readiness.py bench --source hf --batch-sizes 4,8,16,32 --steps 50 --out gpu_bench.json
+	uv run $(UV_TORCH_EXTRA) python scripts/check_pretraining_readiness.py bench --source hf --batch-sizes 4,8,16,32 --steps 50 --out gpu_bench.json
 
 explore: ## Staged hyperparameter search (configs/explore.yaml): noise, scale, optim, mixture, capacity; STAGE= for one
-	uv run python scripts/explore.py run --source hf $(if $(STAGE),--stage $(STAGE)) $(ARGS)
+	uv run $(UV_TORCH_EXTRA) python scripts/explore.py run --source hf $(if $(STAGE),--stage $(STAGE)) $(ARGS)
 
 readiness: ## Check that the model trains on synthetic rows with the dataset schema (CPU, about 4 min)
-	uv run python scripts/check_pretraining_readiness.py train --per-modality 14 --lr 0.008
+	uv run $(UV_TORCH_EXTRA) python scripts/check_pretraining_readiness.py train --per-modality 14 --lr 0.008
 
 build-multimodal: ## Build + push the multimodal dataset (uv sync --group scripts first)
 	uv run --group scripts python3 scripts/pretrain/build_keep_it_simple_multimodal.py

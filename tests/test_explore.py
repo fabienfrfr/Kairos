@@ -57,3 +57,9 @@ def test_log_prints_and_appends_a_timestamped_line(tmp_path, monkeypatch, capsys
     lines = (tmp_path / "explore.log").read_text().splitlines()
     assert len(lines) == 2 and lines[0].endswith("stage noise") and lines[0].startswith("[")
     assert "done" in capsys.readouterr().out
+
+
+def test_device_report_names_the_build_and_whether_a_gpu_is_visible():
+    torch = pytest.importorskip("torch")
+    line, gpu = ex.device_report()
+    assert line.startswith(f"torch {torch.__version__}") and gpu == torch.cuda.is_available()
