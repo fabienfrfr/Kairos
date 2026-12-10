@@ -221,7 +221,7 @@ def plain_ce_by_modality(pipe, loader, max_batches: int = 20, seed: int = 0) -> 
             x0, modality = batch["input_ids"], batch["modality_ids"]
             noise_mask, p = make_diffusion_mask(x0, batch["prompt_len"], batch.get("mask"))
             per_token, _, _, _ = compute_masked_diffusion_losses(
-                pipe.model, x0, noise_mask, p, modality, reweight=False
+                pipe.model, x0, noise_mask, p, modality, reweight=False, noise_kind=pipe.hf_trainer.noise_kind
             )
             losses.append(per_token.float().flatten())
             mods.append(modality[noise_mask].flatten())

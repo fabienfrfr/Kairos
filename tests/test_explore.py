@@ -1,0 +1,50 @@
+import math
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+sys.path.insert(0, str(Path(__file__).parents[1] / "scripts"))
+import explore as ex
+
+
+def test_unigram_floor_is_lower_for_predictable_tokens():
+    assert (
+        ex.unigram_floor([1] * 20, [1] * 4, 8) < ex.unigram_floor([1, 2, 3, 4], [1, 2, 3, 4], 8) <= math.log(8) + 1e-9
+    )
+
+
+def test_keep_half_ranks_by_mean_gain_and_rounds_up():
+    scores = {"a": [0.1, 0.3], "b": [0.5, 0.5], "c": [-0.2, 0.0]}
+    assert ex.keep_half(scores) == ["b", "a"] and ex.keep_half({"a": [0.0]}) == ["a"]
+
+
+def test_candidates_cross_the_space_per_target_and_subsample():
+    mixed = ex.candidates({"mode": "mixed", "space": {"train.lr": [1, 2], "data.batch_size": [8, 16]}}, 16)
+    assert len(mixed["mixed"]) == 4
+    iso = ex.candidates(
+        {"mode": "isolated", "space": {"scale": {"lidar": [1, 2, 4]}, "model.codec": ["conv8", "patch"]}}, 4
+    )
+    assert list(iso) == ["lidar"] and len(iso["lidar"]) == 4 and {"scale", "model.codec"} <= set(iso["lidar"][0])
+
+
+def test_apply_overrides_sets_dotted_keys_and_expands_the_codec():
+    base = {"model": {"codec_mode": "conv"}, "train": {"lr": 0.008}}
+    cfg = ex.apply_overrides(base, {"train.lr": 0.001, "model.codec": "patch", "scale": 4, "mix.text_ratio": 2})
+    assert cfg == {"model": {"codec_mode": "patch"}, "train": {"lr": 0.001}} and base["train"]["lr"] == 0.008
+
+
+def test_distortion_is_infinite_at_factor_one_and_falls_with_coarser_factors():
+    pytest.importorskip("torch")
+    img = np.random.default_rng(0).integers(0, 256, (16, 16, 3), dtype=np.uint8)
+    assert ex.distortion("image_caption", {"image": img}, 1) == math.inf
+    sig = np.sin(np.linspace(0, 6, 256)).astype(np.float32)
+    assert ex.distortion("audio_caption", {"audio": sig}, 2) > ex.distortion("audio_caption", {"audio": sig}, 16)
+
+
+def test_explore_plan_covers_every_stage_in_order():
+    import yaml
+
+    plan = yaml.safe_load((Path(__file__).parents[1] / "configs" / "explore.yaml").read_text())
+    assert [s["name"] for s in plan["stages"]] == ["noise", "scale", "optim", "mixture", "capacity"]

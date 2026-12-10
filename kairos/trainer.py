@@ -1,3 +1,4 @@
+import functools
 import random
 
 import torch
@@ -9,6 +10,7 @@ from .modeling import KairosTopkRouter
 # DFM schedulers (Gat et al., 2024): kappa_t is the clean-token probability at time t, with its derivative
 OPTIMIZERS = ("adamw", "muon_hybrid")
 MASK_SAMPLINGS = ("uniform", "stratified", "antithetic")
+NOISE_KINDS = ("uniform", "mask")  # uniform: random byte; mask: an explicit <MASK> token
 FLOW_PATHS = {"linear": (lambda t: t, lambda t: 1.0), "cubic": (lambda t: t**3, lambda t: 3 * t**2)}
 
 
@@ -140,6 +142,13 @@ def make_diffusion_mask(x0, prompt_len, pad_mask=None, eps=1e-3, p_max=1.0, path
     return noise_mask, p
 
 
+@functools.lru_cache(maxsize=1)
+def _mask_token_id() -> int:
+    from kairos.tokenizer import KairosTokenizer
+
+    return KairosTokenizer().convert_tokens_to_ids("<MASK>")
+
+
 def compute_masked_diffusion_losses(
     model,
     x0,
@@ -151,20 +160,27 @@ def compute_masked_diffusion_losses(
     reweight=True,
     self_conditioning_prob=0.0,
     reweight_clip=None,
+    noise_kind="uniform",
 ):
     """Noises ``x0`` on ``noise_mask``. With self_conditioning_prob>0, warms up with a no-grad
     pass and feeds its detached logits back in, matching generate()'s inference-time usage."""
     inner = model.module if hasattr(model, "module") else model
     xt = x0.clone()
-    noise = torch.randint_like(x0, inner.lm_head.vocab_size)
-    xt[noise_mask] = noise[noise_mask]
+    if noise_kind == "mask":
+        xt[noise_mask] = _mask_token_id()
+    else:
+        noise = torch.randint_like(x0, inner.lm_head.vocab_size)
+        xt[noise_mask] = noise[noise_mask]
 
     xt_family, octet_targets = None, None
     family_embed = inner.embedding.family_embed
     if family_ids is not None and family_embed is not None:
         xt_family = family_ids.clone()
-        noise_family = torch.randint_like(family_ids, family_embed.num_embeddings)
-        xt_family[noise_mask] = noise_family[noise_mask]
+        if noise_kind == "mask":
+            xt_family[noise_mask] = 0
+        else:
+            noise_family = torch.randint_like(family_ids, family_embed.num_embeddings)
+            xt_family[noise_mask] = noise_family[noise_mask]
         octet_targets = family_ids[noise_mask]
 
     self_cond = None
@@ -264,6 +280,7 @@ class KairosDiffusionTrainer(Trainer):
     octet_loss_weight: float = 1.0  # weight of the octet-family loss
     # train-time self-conditioning rate; keep >0 so generate()'s usage isn't out-of-distribution.
     self_conditioning_prob: float = 0.5
+    noise_kind: str = "uniform"  # uniform or mask, see NOISE_KINDS
     moe_aux_loss_weight: float = 0.0  # classic Switch-style load-balancing loss weight; 0 disables
 
     def compute_loss(self, model, inputs, return_outputs=False, cache_params=None):
@@ -301,6 +318,7 @@ class KairosDiffusionTrainer(Trainer):
             reweight=self.mask_reweight,
             self_conditioning_prob=self.self_conditioning_prob,
             reweight_clip=self.mask_reweight_clip,
+            noise_kind=self.noise_kind,
         )
         loss = per_token_loss.mean()
         if octet_logits is not None and octet_targets is not None:

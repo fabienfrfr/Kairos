@@ -749,3 +749,32 @@ def test_sample_noise_time_stratified_and_antithetic_structure():
     assert spread("stratified") < spread("uniform") and spread("antithetic") < spread("uniform")
     with pytest.raises(ValueError, match="sampling"):
         sample_noise_time(4, "sobol", "cpu")
+
+
+def test_mask_noise_replaces_corrupted_positions_with_the_mask_token():
+    from kairos import trainer as tr
+    from kairos.tokenizer import KairosTokenizer
+
+    seen = {}
+
+    class Probe(torch.nn.Module):
+        lm_head = torch.nn.Linear(1, 300)
+        embedding = type("E", (), {"family_embed": None})()
+
+        def forward(self, decoder_input_ids, **kw):
+            seen["xt"] = decoder_input_ids
+            raise StopIteration
+
+    x0 = torch.full((1, 6), 5)
+    mask = torch.tensor([[True, False, True, False, False, False]])
+    with pytest.raises(StopIteration):
+        tr.compute_masked_diffusion_losses(Probe(), x0, mask, torch.ones(1, 1), noise_kind="mask")
+    mask_id = KairosTokenizer().convert_tokens_to_ids("<MASK>")
+    assert seen["xt"][mask].eq(mask_id).all() and seen["xt"][~mask].eq(5).all()
+
+
+def test_train_config_rejects_an_unknown_noise_kind():
+    from kairos.pipeline import TrainConfig
+
+    with pytest.raises(ValueError, match="noise_kind"):
+        TrainConfig(noise_kind="gaussian")

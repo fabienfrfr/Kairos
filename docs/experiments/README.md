@@ -65,3 +65,7 @@ rule and the report. Run `pytest -m "not integration" tests/test_convergence_exp
 - The runs without `--lr` use 1e-3, which was not swept; the same experiments were repeated at the swept rate (`--lr 0.008`,
   separate result files) and `train_*` arms use it too.
 - Everything is a memorization or tiny-scale test: one sentence (or 96 short passages), a model of 2-8 M parameters.
+
+## Staged exploration
+
+`make explore` runs the stages of `configs/explore.yaml` in order (noise, scale and codec, optim, mixture, capacity), each with seeds, successive halving and a confirmation against the current values; `make explore STAGE=scale` runs one. Results: `docs/experiments/results/explore/`.

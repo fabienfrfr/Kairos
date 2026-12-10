@@ -43,6 +43,7 @@ from .tokenizer import KairosTokenizer, Modality
 from .trainer import (
     FLOW_PATHS,
     MASK_SAMPLINGS,
+    NOISE_KINDS,
     OPTIMIZERS,
     KairosDiffusionTrainer,
     compute_masked_diffusion_losses,
@@ -92,6 +93,7 @@ class TrainConfig:
     adam_betas: tuple = (0.9, 0.999)  # AdamW part
     warmup_frac: float = 0.0  # linear warmup share of the total steps before the cosine decay
     mask_sampling: str = "uniform"  # uniform, stratified or antithetic draws of the noise level t
+    noise_kind: str = "uniform"  # corruption: uniform random byte or an explicit <MASK> token
     # epochs (deprecated): if set, means diffusion_epochs=epochs, mae/transition=0.
     epochs: int | None = None
     # single-pipeline MAE -> transition -> diffusion; see trainer.stage_mask_schedule
@@ -145,6 +147,8 @@ class TrainConfig:
         self.adam_betas = tuple(self.adam_betas)
         if self.optimizer not in OPTIMIZERS:
             raise ValueError(f"TrainConfig.optimizer must be one of {OPTIMIZERS}, got {self.optimizer!r}")
+        if self.noise_kind not in NOISE_KINDS:
+            raise ValueError(f"TrainConfig.noise_kind must be one of {NOISE_KINDS}, got {self.noise_kind!r}")
         if self.mask_sampling not in MASK_SAMPLINGS:
             raise ValueError(f"TrainConfig.mask_sampling must be one of {MASK_SAMPLINGS}, got {self.mask_sampling!r}")
         if self.mask_path not in FLOW_PATHS:
@@ -497,6 +501,7 @@ class KairosMultimodalPipeline:
         self.hf_trainer.mask_reweight = tc.mask_reweight
         self.hf_trainer.mask_path = tc.mask_path
         self.hf_trainer.mask_sampling = tc.mask_sampling
+        self.hf_trainer.noise_kind = tc.noise_kind
         self.hf_trainer.mask_reweight_clip = tc.mask_reweight_clip
         self.hf_trainer.octet_loss_weight = tc.octet_loss_weight
         self.hf_trainer.self_conditioning_prob = tc.self_conditioning_prob

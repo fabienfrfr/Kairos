@@ -24,3 +24,7 @@ def test_test_slow_target_selects_slow_marker():
 
 def test_default_test_target_stays_fast():
     assert "--runslow" not in _recipe("test")
+
+
+def test_explore_target_runs_the_staged_search():
+    assert "scripts/explore.py run" in _recipe("explore")

@@ -100,6 +100,9 @@ mirror-datasets: ## Like datasets-branch but only commits locally in OUT (OUT=..
 gpu-bench: ## Seconds/step, tokens/s and peak GPU memory per batch size on the real datasets (needs fetch-datasets)
 	uv run python scripts/check_pretraining_readiness.py bench --source hf --batch-sizes 4,8,16,32 --steps 50 --out gpu_bench.json
 
+explore: ## Staged hyperparameter search (configs/explore.yaml): noise, scale, optim, mixture, capacity; STAGE= for one
+	uv run python scripts/explore.py run --source hf $(if $(STAGE),--stage $(STAGE)) $(ARGS)
+
 readiness: ## Check that the model trains on synthetic rows with the dataset schema (CPU, about 4 min)
 	uv run python scripts/check_pretraining_readiness.py train --per-modality 14 --lr 0.008
 

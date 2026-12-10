@@ -1,0 +1,30 @@
+# Exploration stages, run in order by `make explore`; each stage starts from the winners of the previous ones.
+rows: 16
+seeds: 3
+steps: 100
+rungs: 3
+max_candidates: 16
+fixed: {}  # overrides applied to every run, e.g. {data.batch_size: 2} for a CPU trial
+stages:
+  - name: noise
+    mode: mixed
+    space: {train.noise_kind: [uniform, mask]}
+  - name: scale
+    mode: isolated
+    space:
+      scale:
+        image_caption: [1, 2, 3, 4, 6]
+        video_caption: [2, 3, 4, 6, 8]
+        lidar: [1, 2, 4, 8]
+        audio_caption: [8, 16, 32, 64]
+        control: [2, 4, 8, 16]
+      model.codec: [conv8, patch]
+  - name: optim
+    mode: mixed
+    space: {train.lr: [0.001, 0.003, 0.008], data.batch_size: [8, 16, 32]}
+  - name: mixture
+    mode: mixed
+    space: {mix.text_ratio: [1, 4, 16]}
+  - name: capacity
+    mode: mixed
+    space: {model.d_model: [64, 128], model.n_layers: [4, 6]}
