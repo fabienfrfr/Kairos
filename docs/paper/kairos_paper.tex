@@ -41,19 +41,20 @@
 \usepackage[colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
 \sloppy
 
-\title{KairosFM: Toward a Byte-Level Foundation Model for Every Modality\\
-\large A Pyramidal Codec and Denoising Diffusion over Bidirectional Delta/Window-Attention\\
-\large Mixture-of-Experts -- Does It Converge? Sanity Checks at Tiny Scale}
+\title{\textbf{KairosFM: Toward a Byte-Level Foundation Model\\for Every Modality}\\[0.5em]
+\normalsize\normalfont A Pyramidal Codec and Denoising Diffusion over\\Bidirectional Delta/Window-Attention Mixture-of-Experts\\
+\textit{Does It Converge? Sanity Checks at Tiny Scale}}
 
 \author{Fabien Furfaro\thanks{Code and configurations:
 \url{https://github.com/fabienfrfr/Kairos}}}
 \date{November 2026}
 
 \usepackage{titling}
-\setlength{\droptitle}{-1.6cm}
-\posttitle{\par\end{center}\vspace{-0.6cm}}
+\setlength{\droptitle}{-1.2cm}
+\pretitle{\begin{center}\LARGE}
+\posttitle{\par\end{center}\vspace{-0.3cm}}
 \preauthor{\begin{center}\large}
-\postauthor{\par\end{center}\vspace{-0.9cm}}
+\postauthor{\par\end{center}\vspace{-0.4cm}}
 
 \begin{document}
 \maketitle
@@ -870,6 +871,74 @@ study): min.\ loss $7.512$ without the gate, $7.453$ with the previous batch's
 state only, $7.423$ with a random bank, and final loss $12.927$, $12.893$ and
 $9.752$. Twelve steps cannot separate the variants; we draw no conclusion.
 
+\subsection{Memorizing one example per modality}\label{sec:overfitmm}
+
+The overfitting protocol above was run on a single text sentence. The multimodal counterpart asks whether each modality, with its tokenizer and scale factor, can be memorized from a single example
+at all: one real row per modality, used both for training and for evaluation, 300 steps at batch 1 and learning rate $8\times10^{-3}$, plain cross-entropy at step 0 and at step 300 on that row
+(untrained value $\approx 5.67$). It was run for the two corruptions, replacement by a random byte (the training default) and an explicit \texttt{<MASK>} token (a mode added to the trainer),
+and, for the scale factors, with the \texttt{conv} codec at 8 channels per group (\nolinkurl{docs/experiments/results/overfit/}, \texttt{make overfit}).
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{lrrrrr}
+\toprule
+Modality & Factor & Tokens of the modality & Random byte & \texttt{<MASK>} & Memorized \\
+\midrule
+Text & -- & 895 & 1.69 & 1.59 & no \\
+Image & 2 & 786 & 2.16 & 2.12 & no \\
+Audio & 32 & 503 & 2.07 & 1.28 & no \\
+Control & 8 & 514 & 1.69 & 1.26 & no \\
+Lidar & 4 & 605 & 0.81 & 0.58 & almost \\
+Video & 4 & 320 & 0.06 & 0.28 & yes \\
+\bottomrule
+\end{tabular}
+\caption{One example per modality at the adjusted scale factors: cross-entropy after 300 steps (mean of two seeds; every run starts between $5.64$ and $5.71$). ``Memorized'' means a final value below $0.5$ nat or below $10\%$ of the starting value for both corruptions; lidar with \texttt{<MASK>} ends at $0.58$, just above $0.57$.}
+\label{tab:overfitmm}
+\end{table}
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{lrrrrr}
+\toprule
+Modality & \multicolumn{5}{c}{Final cross-entropy by scale factor} \\
+\midrule
+Image & 1: 4.26 & 2: 2.05 & 3: 1.10 & 4: \textbf{0.02} & 6: \textbf{0.01} \\
+Video & 2: 2.66 & 3: \textbf{0.50} & 4: \textbf{0.03} & 6: \textbf{0.01} & 8: \textbf{0.01} \\
+Lidar & 1: 1.74 & 2: 1.79 & 4: 0.71 & 8: \textbf{0.07} & \\
+Audio & 8: 3.83 & 16: 2.97 & 32: 1.94 & 64: \textbf{0.03} & \\
+Control & 2: 4.06 & 4: 3.05 & 8: 1.52 & 16: 1.61 & \\
+\bottomrule
+\end{tabular}
+\caption{One example per modality for each scale factor of the search space (random-byte corruption, one seed, 300 steps); bold: memorized by the criterion of Table~\ref{tab:overfitmm}.
+Comparing the values at the adjusted factors with Table~\ref{tab:overfitmm} gives the spread between the seed means and the single seed: 0.03 to 0.17 nat.}
+\label{tab:overfitscale}
+\end{table}
+
+Only video is memorized at the adjusted factors, lidar nearly so, and text, image, audio and control end between $1.3$ and $2.2$ nats. In Table~\ref{tab:overfitscale}, within every modality
+the final value falls as the factor gets coarser (image $4.26 \to 0.01$, audio $3.83 \to 0.03$), with a flat step between lidar factors 1 and 2 ($1.74$, $1.79$) and, for control, no gain from 8 to 16 ($1.52$, $1.61$).
+The first reading, that a coarser factor keeps fewer tokens and so leaves less to store, holds for video, image, lidar and audio, but it is incomplete and, for control, contradicted. We therefore state what the measurements do and do not support.
+
+\paragraph{What a coarse factor memorizes.} That audio is memorized best at factor 64 is not evidence that the model handles audio better: it is the setting that keeps the least of it. On this example the reconstruction after
+downsampling and holding each value (signal-to-noise ratio of the held signal against the original) is $0.4$, $0.2$, $0.1$ and $0.0$ dB at factors 8, 16, 32 and 64: the block means retain almost none of the waveform even at factor 8, so what is stored at 64 is a
+$253$-token summary of the signal, not the signal. The cross-entropy is also per coarse token, and a token stands for 64 samples, so values are not comparable across factors, as already noted for the scale grid. The alternative reading, that the model must
+produce many sequences at once, does not apply: a coarser factor means fewer positions to predict, not more. Control, in contrast, keeps its signal better (SNR $29.8$, $22.8$, $17.0$ and $11.2$ dB at factors 2 to 16).
+
+\paragraph{An amount of information, not only a length.} Multiplying the number of tokens of the modality by the entropy of their unigram distribution gives a rough quantity to store, in nats: audio 64 about $1.1$k (memorized), image 4 about $0.9$k
+(memorized), lidar 8 about $0.8$k (memorized), lidar 4 about $1.6$k (ends at $0.71$), image 2 about $3.6$k ($2.05$). Control at factor 16 has about $1.3$k, between lidar 8 and lidar 4, and ends at $1.61$ with oscillations between $1.5$ and $1.8$ from step 120 to the end.
+This single case is what a quantity-of-information reading does not explain, and we have no explanation: control at factors 8 and 16 stops improving while keeping a state signal of good quality. With a lower rate ($2\times10^{-3}$, factor 16, one seed) it descends to $1.91$ then
+rises to $2.87$, so the floor is not simply a rate that is too high. We did not test a longer run, a decaying rate or another batch composition for control, and its non-convergence here is an open result, not a consequence of length.
+
+\paragraph{Plateaus.} The text cut to 300 characters reaches $0.04$ in 300 steps against $1.59$ for the full 893 characters, which shows that the full example is not memorized \emph{in this budget}. For the curves of
+Table~\ref{tab:overfitscale} the evidence is weaker: audio at factor 8 is flat at $3.83$ over the last 90 steps and audio at 32 near $1.9$, so these are not slow descents we can assume would end at zero with more steps; we did not extend any run. That the
+model of 3.8\,M parameters has the capacity for these examples is an inference from its size, not something tested.
+
+These runs are not a measure of which factor is best: a coarser factor is easier to memorize because it keeps less, and the cross-entropy is not comparable across factors; generalization is the subject of the next subsection and of the planned exploration.
+They prepare it: trained alone on a single example short enough, image and video are memorized within 300 steps, so that their absence of movement in the real runs is not an inability to fit. The limits are one example per modality (so the modality cannot be separated from
+the example chosen), two seeds for Table~\ref{tab:overfitmm} and one for Table~\ref{tab:overfitscale} (the two give the same value to within $0.03$ to $0.17$ nat at the adjusted factors), 300 steps, a constant rate, one CPU core and a single codec in the scale runs; length, entropy and the number of distinct
+values are correlated across our six examples, so no causal statement is made about any of them.
+
 \subsection{Multimodal training on the real datasets: audit, start and learning curves}\label{sec:readiness}
 
 The datasets named in \S\ref{sec:future} were audited and used for a first, very short training start. This is not a convergence
@@ -1027,63 +1096,6 @@ clearly below $\ln 290$ and the measured throughput fits the budget; these crite
 (\texttt{configs/pretrain\_real.yaml}, 14\,008 steps per epoch at batch 4 and about 16 hours per epoch on this CPU) and one epoch over $100\%$ of both datasets (\texttt{configs/pretrain\_full.yaml},
 27{,}582 steps at batch 32, without the curriculum since stages are counted in epochs); commands to launch, resume and evaluate them are in \texttt{docs/TRAINING.md}.
 The throughput on a GPU, the stability of the learning rate over a long run and the held-out loss per modality after training are not measured.
-
-\subsection{Memorizing one example per modality}\label{sec:overfitmm}
-
-The overfitting protocol above was run on a single text sentence. The multimodal counterpart asks whether each modality, with its tokenizer and scale factor, can be memorized from a single example
-at all: one real row per modality, used both for training and for evaluation, 300 steps at batch 1 and learning rate $8\times10^{-3}$, plain cross-entropy at step 0 and at step 300 on that row
-(untrained value $\approx 5.67$). It was run for the two corruptions, replacement by a random byte (the training default) and an explicit \texttt{<MASK>} token (a mode added to the trainer),
-and, for the scale factors, with the \texttt{conv} codec at 8 channels per group (\nolinkurl{docs/experiments/results/overfit/}, \texttt{make overfit}).
-
-\begin{table}[t]
-\centering
-\small
-\begin{tabular}{lrrrrr}
-\toprule
-Modality & Factor & Tokens of the modality & Random byte & \texttt{<MASK>} & Memorized \\
-\midrule
-Text & -- & 895 & 1.69 & 1.59 & no \\
-Image & 2 & 786 & 2.16 & 2.12 & no \\
-Audio & 32 & 503 & 2.07 & 1.28 & no \\
-Control & 8 & 514 & 1.69 & 1.26 & no \\
-Lidar & 4 & 605 & 0.81 & 0.58 & almost \\
-Video & 4 & 320 & 0.06 & 0.28 & yes \\
-\bottomrule
-\end{tabular}
-\caption{One example per modality at the adjusted scale factors: cross-entropy after 300 steps (mean of two seeds; every run starts between $5.64$ and $5.71$). ``Memorized'' means a final value below $0.5$ nat or below $10\%$ of the starting value for both corruptions; lidar with \texttt{<MASK>} ends at $0.58$, just above $0.57$.}
-\label{tab:overfitmm}
-\end{table}
-
-\begin{table}[t]
-\centering
-\small
-\begin{tabular}{lrrrrr}
-\toprule
-Modality & \multicolumn{5}{c}{Final cross-entropy by scale factor} \\
-\midrule
-Image & 1: 4.26 & 2: 2.05 & 3: 1.10 & 4: \textbf{0.02} & 6: \textbf{0.01} \\
-Video & 2: 2.66 & 3: \textbf{0.50} & 4: \textbf{0.03} & 6: \textbf{0.01} & 8: \textbf{0.01} \\
-Lidar & 1: 1.74 & 2: 1.79 & 4: 0.71 & 8: \textbf{0.07} & \\
-Audio & 8: 3.83 & 16: 2.97 & 32: 1.94 & 64: \textbf{0.03} & \\
-Control & 2: 4.06 & 4: 3.05 & 8: 1.52 & 16: 1.61 & \\
-\bottomrule
-\end{tabular}
-\caption{One example per modality for each scale factor of the search space (random-byte corruption, one seed, 300 steps); bold: memorized by the criterion of Table~\ref{tab:overfitmm}.
-Comparing the values at the adjusted factors with Table~\ref{tab:overfitmm} gives the spread between the seed means and the single seed: 0.01 to 0.17 nat.}
-\label{tab:overfitscale}
-\end{table}
-
-Only video is memorized at the adjusted factors, lidar nearly so, and text, image, audio and control end between $1.3$ and $2.2$ nats. The scale factors of Table~\ref{tab:overfitscale} show why this
-is not a difference between modalities: within every modality the final value falls as the factor gets coarser, from $4.26$ to $0.01$ for image and from $3.83$ to $0.03$ for audio, the only exception being a flat step between lidar
-factors 1 and 2 ($1.74$ and $1.79$) and control at 16, no better than at 8 ($1.61$ and $1.52$). A coarser factor keeps fewer tokens, so there is less to store. A direct check on text supports this reading: the same sentence cut to
-its first 300 characters (\texttt{<MASK>} corruption, one seed) goes from $5.68$ to $0.04$ in 300 steps, against $1.59$ for the full 893 characters. The model of 3.8\,M parameters has ample capacity for 900 bytes, so
-what limits a long example here is the number of steps, not the capacity, and the apparent plateaus of the long examples are probably not plateaus (we did not extend them). Control, which needs the largest number of distinct byte values
-(206 against 123 for video) and is the only modality that does not pass at its coarsest factor, is the one for which this reading is least clear.
-
-These runs are not a measure of which factor is best: a coarser factor memorizes more easily because it keeps less information, and generalization is the subject of the held-out measurements above. They
-refine one statement of the previous subsection: image and video do not ``fail to learn'' in isolation, a single short enough example is memorized by both within 300 steps. The limits are one example per
-modality (so the modality cannot be separated from the example chosen), two seeds for Table~\ref{tab:overfitmm} and one for Table~\ref{tab:overfitscale}, 300 steps, one CPU core, a single codec in the scale runs, and a number of distinct values
-and a length that are correlated across our six examples, so that no causal claim about either is made.
 
 \section{Discussion}
 
