@@ -361,9 +361,12 @@ class Explorer:
         name, out, failed = stage["name"], {}, []
         thr, ratio = stage.get("max_ce", 0.5), stage.get("max_ratio", 0.1)
         variants = [dict(zip(stage["space"], v, strict=True)) for v in itertools.product(*stage["space"].values())]
-        for m in self.rows:
+        only = stage.get("factors") if isinstance(stage.get("factors"), dict) else None
+        for m in [m for m in self.rows if only is None or m in only]:
             one = (self.rows[m][0][:1], self.rows[m][0][:1])
-            factors = [None] if m == "text" else sorted({self.state["scale"][m], *stage.get("factors", [])})
+            extra = stage.get("factors", [])
+            extra = extra.get(m, []) if isinstance(extra, dict) else extra
+            factors = [None] if m == "text" else sorted({self.state["scale"][m], *extra})
             todo = [(v, f) for v in variants for f in factors]
             out[m] = {}
             with self.bar(f"{name} {m} ({stage['steps']} steps)", len(todo)) as bar:
@@ -425,6 +428,8 @@ def report(state: dict) -> str:
                 f"| {stage} | {target} | {json.dumps(r['winner'])} | {statistics.fmean(r['gain_new']):+.3f} "
                 f"| {json.dumps(r['current'])} | {statistics.fmean(r['gain_current']):+.3f} | {'yes' if r['adopt'] else 'no'} |"
             )
+    if len(lines) == 2:
+        lines = []
     if len(fit) > 2:
         lines = fit + [""] + lines
     lines += ["", f"Retained: {json.dumps(state['overrides'])}, scale factors {json.dumps(state['scale'])}"]
@@ -442,8 +447,12 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--min-db", type=float, default=-math.inf, help="distortion budget in dB (PSNR/SNR), off by default")
     p.add_argument("--budget-s", type=float, default=0, help="0 = no limit; else stop and rerun to resume")
     p.add_argument("--work", default=str(Path.home() / ".cache" / "kairos_explore"))
+    p.add_argument("--results", default=None, help="output directory (state, logs, report)")
     p.add_argument("--set", action="append", default=[], help="plan override, e.g. --set seeds=5")
     opts = p.parse_args(argv)
+    if opts.results:
+        global RESULTS
+        RESULTS = Path(opts.results)
     plan = yaml.safe_load(Path(opts.plan).read_text())
     for item in opts.set:
         key, value = item.split("=", 1)

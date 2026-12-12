@@ -32,3 +32,8 @@ def test_explore_target_runs_the_staged_search():
 
 def test_training_targets_keep_the_rocm_torch_build():
     assert "$(UV_TORCH_EXTRA)" in _recipe("explore")
+
+
+def test_overfit_target_runs_the_suite_with_the_gpu_build():
+    recipe = _recipe("overfit")
+    assert "scripts/overfit_suite.py" in recipe and "$(UV_TORCH_EXTRA)" in recipe

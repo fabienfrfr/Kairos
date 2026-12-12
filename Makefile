@@ -100,6 +100,9 @@ mirror-datasets: ## Like datasets-branch but only commits locally in OUT (OUT=..
 gpu-bench: ## Seconds/step, tokens/s and peak GPU memory per batch size on the real datasets (needs fetch-datasets)
 	uv run $(UV_TORCH_EXTRA) python scripts/check_pretraining_readiness.py bench --source hf --batch-sizes 4,8,16,32 --steps 50 --out gpu_bench.json
 
+overfit: ## Every overfit test: text ablations, one example per modality, per scale factor (PART="multimodal scale")
+	uv run $(UV_TORCH_EXTRA) python scripts/overfit_suite.py $(if $(PART),--part $(PART)) $(ARGS)
+
 explore: ## Staged hyperparameter search (configs/explore.yaml): noise, scale, optim, mixture, capacity; STAGE= for one
 	uv run $(UV_TORCH_EXTRA) python scripts/explore.py run --source hf $(if $(STAGE),--stage $(STAGE)) $(ARGS)
 

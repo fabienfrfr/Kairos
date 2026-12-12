@@ -1,0 +1,212 @@
+{
+ "overrides": {},
+ "scale": {
+  "image_caption": 2,
+  "video_caption": 4,
+  "lidar": 4,
+  "audio_caption": 32,
+  "control": 8
+ },
+ "done": [
+  "multimodal",
+  "scale"
+ ],
+ "stages": {
+  "multimodal": {
+   "text": {
+    "{\"scale\": null, \"train.noise_kind\": \"uniform\"}": {
+     "start": 5.6832499504089355,
+     "end": 1.6949976682662964,
+     "pass": false
+    },
+    "{\"scale\": null, \"train.noise_kind\": \"mask\"}": {
+     "start": 5.683248996734619,
+     "end": 1.5867520570755005,
+     "pass": false
+    }
+   },
+   "audio_caption": {
+    "{\"scale\": 32, \"train.noise_kind\": \"uniform\"}": {
+     "start": 5.695309162139893,
+     "end": 2.0716702342033386,
+     "pass": false
+    },
+    "{\"scale\": 32, \"train.noise_kind\": \"mask\"}": {
+     "start": 5.695309162139893,
+     "end": 1.2788744568824768,
+     "pass": false
+    }
+   },
+   "image_caption": {
+    "{\"scale\": 2, \"train.noise_kind\": \"uniform\"}": {
+     "start": 5.687708377838135,
+     "end": 2.160692572593689,
+     "pass": false
+    },
+    "{\"scale\": 2, \"train.noise_kind\": \"mask\"}": {
+     "start": 5.687709331512451,
+     "end": 2.1152461767196655,
+     "pass": false
+    }
+   },
+   "video_caption": {
+    "{\"scale\": 4, \"train.noise_kind\": \"uniform\"}": {
+     "start": 5.641442775726318,
+     "end": 0.0626106271520257,
+     "pass": true
+    },
+    "{\"scale\": 4, \"train.noise_kind\": \"mask\"}": {
+     "start": 5.641442775726318,
+     "end": 0.2754423888400197,
+     "pass": true
+    }
+   },
+   "lidar": {
+    "{\"scale\": 4, \"train.noise_kind\": \"uniform\"}": {
+     "start": 5.677849292755127,
+     "end": 0.8097996711730957,
+     "pass": false
+    },
+    "{\"scale\": 4, \"train.noise_kind\": \"mask\"}": {
+     "start": 5.677849292755127,
+     "end": 0.5838515907526016,
+     "pass": false
+    }
+   },
+   "control": {
+    "{\"scale\": 8, \"train.noise_kind\": \"uniform\"}": {
+     "start": 5.707742691040039,
+     "end": 1.6876426339149475,
+     "pass": false
+    },
+    "{\"scale\": 8, \"train.noise_kind\": \"mask\"}": {
+     "start": 5.707743167877197,
+     "end": 1.2621042728424072,
+     "pass": false
+    }
+   }
+  },
+  "scale": {
+   "audio_caption": {
+    "{\"model.codec\": \"conv8\", \"scale\": 8}": {
+     "start": 5.683608055114746,
+     "end": 3.8290534019470215,
+     "pass": false
+    },
+    "{\"model.codec\": \"conv8\", \"scale\": 16}": {
+     "start": 5.693289756774902,
+     "end": 2.9748904705047607,
+     "pass": false
+    },
+    "{\"model.codec\": \"conv8\", \"scale\": 32}": {
+     "start": 5.695309162139893,
+     "end": 1.937766194343567,
+     "pass": false
+    },
+    "{\"model.codec\": \"conv8\", \"scale\": 64}": {
+     "start": 5.668514251708984,
+     "end": 0.027996063232421875,
+     "pass": true
+    }
+   },
+   "image_caption": {
+    "{\"model.codec\": \"conv8\", \"scale\": 1}": {
+     "start": 5.681352138519287,
+     "end": 4.256096363067627,
+     "pass": false
+    },
+    "{\"model.codec\": \"conv8\", \"scale\": 2}": {
+     "start": 5.687708377838135,
+     "end": 2.054659605026245,
+     "pass": false
+    },
+    "{\"model.codec\": \"conv8\", \"scale\": 3}": {
+     "start": 5.66873025894165,
+     "end": 1.1025722026824951,
+     "pass": false
+    },
+    "{\"model.codec\": \"conv8\", \"scale\": 4}": {
+     "start": 5.6825761795043945,
+     "end": 0.01611703634262085,
+     "pass": true
+    },
+    "{\"model.codec\": \"conv8\", \"scale\": 6}": {
+     "start": 5.654746055603027,
+     "end": 0.012951720505952835,
+     "pass": true
+    }
+   },
+   "video_caption": {
+    "{\"model.codec\": \"conv8\", \"scale\": 2}": {
+     "start": 5.676388263702393,
+     "end": 2.6603362560272217,
+     "pass": false
+    },
+    "{\"model.codec\": \"conv8\", \"scale\": 3}": {
+     "start": 5.669899940490723,
+     "end": 0.5010971426963806,
+     "pass": true
+    },
+    "{\"model.codec\": \"conv8\", \"scale\": 4}": {
+     "start": 5.641442775726318,
+     "end": 0.03175494447350502,
+     "pass": true
+    },
+    "{\"model.codec\": \"conv8\", \"scale\": 6}": {
+     "start": 5.6338677406311035,
+     "end": 0.013645421713590622,
+     "pass": true
+    },
+    "{\"model.codec\": \"conv8\", \"scale\": 8}": {
+     "start": 5.59747314453125,
+     "end": 0.009708896279335022,
+     "pass": true
+    }
+   },
+   "lidar": {
+    "{\"model.codec\": \"conv8\", \"scale\": 1}": {
+     "start": 5.678926467895508,
+     "end": 1.7394514083862305,
+     "pass": false
+    },
+    "{\"model.codec\": \"conv8\", \"scale\": 2}": {
+     "start": 5.674232006072998,
+     "end": 1.7862279415130615,
+     "pass": false
+    },
+    "{\"model.codec\": \"conv8\", \"scale\": 4}": {
+     "start": 5.677849292755127,
+     "end": 0.7060999274253845,
+     "pass": false
+    },
+    "{\"model.codec\": \"conv8\", \"scale\": 8}": {
+     "start": 5.680604934692383,
+     "end": 0.06748630851507187,
+     "pass": true
+    }
+   },
+   "control": {
+    "{\"model.codec\": \"conv8\", \"scale\": 2}": {
+     "start": 5.696605205535889,
+     "end": 4.058714866638184,
+     "pass": false
+    },
+    "{\"model.codec\": \"conv8\", \"scale\": 4}": {
+     "start": 5.684439182281494,
+     "end": 3.0548441410064697,
+     "pass": false
+    },
+    "{\"model.codec\": \"conv8\", \"scale\": 8}": {
+     "start": 5.707742691040039,
+     "end": 1.5232462882995605,
+     "pass": false
+    },
+    "{\"model.codec\": \"conv8\", \"scale\": 16}": {
+     "start": 5.698042869567871,
+     "end": 1.6122822761535645,
+     "pass": false
+    }
+   }
+  }
+ }
+}

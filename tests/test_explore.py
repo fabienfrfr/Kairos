@@ -68,7 +68,20 @@ def test_device_report_names_the_build_and_whether_a_gpu_is_visible():
 def test_report_lists_the_overfit_check_before_the_search():
     state = {
         "overrides": {}, "scale": {"lidar": 4}, "done": ["overfit"],
-        "stages": {"overfit": {"lidar": {'{"scale": 4}': {"start": 5.7, "end": 0.3, "pass": True}}}},
+        "stages": {
+            "overfit": {"lidar": {'{"scale": 4}': {"start": 5.7, "end": 0.3, "pass": True}}},
+            "noise": {"mixed": {"winner": {}, "current": {}, "gain_new": [0.1], "gain_current": [0.0], "adopt": False}},
+        },
     }  # fmt: skip
     text = ex.report(state)
     assert '| lidar | {"scale": 4} | 5.70 | 0.30 | yes |' in text and text.index("Memorised") < text.index("Winner")
+
+
+def test_report_without_search_stage_shows_only_the_overfit_table():
+    state = {
+        "overrides": {},
+        "scale": {},
+        "done": [],
+        "stages": {"o": {"lidar": {"{}": {"start": 5.7, "end": 5.0, "pass": False}}}},
+    }
+    assert "Winner" not in ex.report(state) and "| NO |" in ex.report(state)
