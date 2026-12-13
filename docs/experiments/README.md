@@ -73,3 +73,5 @@ rule and the report. Run `pytest -m "not integration" tests/test_convergence_exp
 The first stage, `overfit`, checks that each modality can memorise a single example (train = held-out), at the current factor and at factor 1, for each noise kind; the search stops if one cannot.
 
 `make overfit` runs every overfit test: the text ablations above, one example per modality (`PART=multimodal`) and one per scale factor and codec (`PART=scale`, plan `configs/overfit.yaml`); results in `docs/experiments/results/overfit/`.
+
+Part `scale_equal` (`make overfit PART=scale_equal`) repeats the scale grid with every factor of a modality cropped to the same number of modality tokens; the plain `scale` part keeps the full example and confounds the factor with its length.

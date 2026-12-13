@@ -83,6 +83,58 @@ def distortion(modality: str, arrays: dict, f: int) -> float:
     return math.inf if err == 0 else 10 * math.log10(float(np.mean(x**2)) / err)
 
 
+def _crop_arrays(arrays: dict, modality: str, frac: float) -> dict:
+    """Keep a fraction of the raw example: samples, points, a square image corner or a video sub-cube."""
+    if modality == "image_caption":
+        side = max(1, round(arrays["image"].shape[0] * math.sqrt(frac)))
+        return {"image": arrays["image"][:side, :side]}
+    if modality == "video_caption":
+        t, h, _, _ = arrays["video"].shape
+        k = frac ** (1 / 3)
+        t2, s2 = max(1, round(t * k)), max(1, round(h * k))
+        return {"video": arrays["video"][:t2, :s2, :s2]}
+    return {key: v[: max(1, round(len(v) * frac))] for key, v in arrays.items()}
+
+
+def modality_tokens(row: dict, modality: str, factor: int | None, tokenizer) -> int:
+    """Tokens of the modality itself (caption and markers excluded) at this scale factor."""
+    from kairos.dataset import _segments_for
+    from kairos.tokenizer import Modality
+
+    enc = tokenizer.encode_multimodal(_segments_for(row, {modality: factor} if factor else {}))
+    return int((enc["modality_ids"] == int(Modality[KEY[modality]])).sum())
+
+
+def crop_row(
+    row: dict, modality: str, factor: int | None, target: int, tokenizer, tol: float = 0.12
+) -> tuple[dict, int]:
+    """Crop a row so its modality tokens are about `target` at this factor; returns (row, tokens). Never pads."""
+    from kairos.dataset import pack_multimodal_data, unpack_multimodal_data
+
+    def encode(r):
+        return modality_tokens(r, modality, factor, tokenizer)
+
+    def cut(frac):
+        if modality == "text":
+            return {**row, "text": row["text"][: max(1, round(len(row["text"]) * frac))]}
+        arrays = _crop_arrays(unpack_multimodal_data(row["data"]), modality, frac)
+        return {**row, "data": pack_multimodal_data(arrays)}
+
+    n = encode(row)
+    if n <= target * (1 + tol):
+        return row, n
+    best, frac = (row, n), target / n
+    for _ in range(8):
+        cand = cut(min(frac, 1.0))
+        c = encode(cand)
+        if abs(c - target) < abs(best[1] - target):
+            best = (cand, c)
+        if abs(c - target) <= tol * target:
+            break
+        frac *= target / c
+    return best
+
+
 def unigram_floor(train_ids: list[int], held_ids: list[int], vocab: int) -> float:
     """Cross-entropy (nats) on held-out tokens of a Laplace-smoothed unigram fitted on the training tokens."""
     counts = np.bincount(np.asarray(train_ids, dtype=np.int64), minlength=vocab).astype(np.float64) + 1.0
@@ -356,6 +408,20 @@ class Explorer:
         self.state_path.write_text(json.dumps(self.state, indent=1))
         return out
 
+    def tokenizer(self):
+        from kairos.tokenizer import KairosTokenizer
+
+        if not hasattr(self, "_tok"):
+            self._tok = KairosTokenizer()
+        return self._tok
+
+    def crop_target(self, stage: dict, m: str, factors: list) -> int:
+        """Fixed number of tokens, or "coarsest": the modality tokens of the full example at its coarsest factor."""
+        if stage["crop_tokens"] != "coarsest":
+            return int(stage["crop_tokens"])
+        coarse = max(factors) if factors else None
+        return modality_tokens(self.rows[m][0][0], m, coarse, self.tokenizer())
+
     def run_overfit(self, stage: dict) -> dict:
         """Stage 0: each modality memorises one example (train = held-out = that row); CE must collapse."""
         name, out, failed = stage["name"], {}, []
@@ -363,7 +429,6 @@ class Explorer:
         variants = [dict(zip(stage["space"], v, strict=True)) for v in itertools.product(*stage["space"].values())]
         only = stage.get("factors") if isinstance(stage.get("factors"), dict) else None
         for m in [m for m in self.rows if only is None or m in only]:
-            one = (self.rows[m][0][:1], self.rows[m][0][:1])
             extra = stage.get("factors", [])
             extra = extra.get(m, []) if isinstance(extra, dict) else extra
             factors = [None] if m == "text" else sorted({self.state["scale"][m], *extra})
@@ -372,6 +437,12 @@ class Explorer:
             with self.bar(f"{name} {m} ({stage['steps']} steps)", len(todo)) as bar:
                 for v, f in todo:
                     ov = {**v, "data.batch_size": 1, **({"scale": f} if f else {})}
+                    row, n_tok = self.rows[m][0][0], None
+                    if stage.get("crop_tokens"):
+                        target = self.crop_target(stage, m, extra)
+                        row, n_tok = crop_row(row, m, f, target, self.tokenizer())
+                        ov["mix.crop_tokens"] = target
+                    one = ([row], [row])
                     ce = []
                     for seed in range(self.plan["seeds"]):
                         r = self.run_one(name, m, ov, seed, stage["steps"], rows=one)
@@ -381,7 +452,7 @@ class Explorer:
                     start, end = statistics.fmean(c[0] for c in ce), statistics.fmean(c[1] for c in ce)
                     ok = end < thr or end < ratio * start
                     key = json.dumps({**v, "scale": f}, sort_keys=True)
-                    out[m][key] = {"start": start, "end": end, "pass": ok}
+                    out[m][key] = {"start": start, "end": end, "pass": ok, "tokens": n_tok}
                     log(f"{name} {m} {key}: CE {start:.2f} -> {end:.2f} {'PASS' if ok else 'FAIL'}")
                     if not ok:
                         failed.append(f"{m} {key}")
@@ -408,12 +479,12 @@ class Explorer:
 
 
 def report(state: dict) -> str:
-    fit = ["| Modality | Variant | CE start | CE end | Memorised |", "|---|---|---:|---:|---|"]
+    fit = ["| Modality | Variant | Tokens | CE start | CE end | Memorised |", "|---|---|---:|---:|---:|---|"]
     for stage, targets in state["stages"].items():
         for target, r in targets.items():
             if "winner" not in r:
                 fit += [
-                    f"| {target} | {k} | {v['start']:.2f} | {v['end']:.2f} | {'yes' if v['pass'] else 'NO'} |"
+                    f"| {target} | {k} | {v.get('tokens') or ''} | {v['start']:.2f} | {v['end']:.2f} | {'yes' if v['pass'] else 'NO'} |"
                     for k, v in r.items()
                 ]
     lines = [

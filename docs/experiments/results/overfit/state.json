@@ -9,7 +9,8 @@
  },
  "done": [
   "multimodal",
-  "scale"
+  "scale",
+  "scale_equal"
  ],
  "stages": {
   "multimodal": {
@@ -205,6 +206,162 @@
      "start": 5.698042869567871,
      "end": 1.6122822761535645,
      "pass": false
+    }
+   }
+  },
+  "scale_equal": {
+   "audio_caption": {
+    "{\"model.codec\": \"conv8\", \"scale\": 8}": {
+     "start": 5.69246244430542,
+     "end": 0.5596936941146851,
+     "pass": true,
+     "tokens": 257
+    },
+    "{\"model.codec\": \"conv8\", \"scale\": 16}": {
+     "start": 5.685370445251465,
+     "end": 0.3037180006504059,
+     "pass": true,
+     "tokens": 257
+    },
+    "{\"model.codec\": \"conv8\", \"scale\": 32}": {
+     "start": 5.698812007904053,
+     "end": 2.2467739582061768,
+     "pass": false,
+     "tokens": 255
+    },
+    "{\"model.codec\": \"conv8\", \"scale\": 64}": {
+     "start": 5.668514251708984,
+     "end": 0.04026716202497482,
+     "pass": true,
+     "tokens": 253
+    }
+   },
+   "image_caption": {
+    "{\"model.codec\": \"conv8\", \"scale\": 1}": {
+     "start": 5.637014389038086,
+     "end": 0.00889109168201685,
+     "pass": true,
+     "tokens": 116
+    },
+    "{\"model.codec\": \"conv8\", \"scale\": 2}": {
+     "start": 5.712223052978516,
+     "end": 0.01130770705640316,
+     "pass": true,
+     "tokens": 116
+    },
+    "{\"model.codec\": \"conv8\", \"scale\": 3}": {
+     "start": 5.680540561676025,
+     "end": 0.006766877602785826,
+     "pass": true,
+     "tokens": 116
+    },
+    "{\"model.codec\": \"conv8\", \"scale\": 4}": {
+     "start": 5.698882579803467,
+     "end": 0.045607198029756546,
+     "pass": true,
+     "tokens": 116
+    },
+    "{\"model.codec\": \"conv8\", \"scale\": 6}": {
+     "start": 5.654746055603027,
+     "end": 0.012952490709722042,
+     "pass": true,
+     "tokens": 116
+    }
+   },
+   "video_caption": {
+    "{\"model.codec\": \"conv8\", \"scale\": 2}": {
+     "start": 5.6750993728637695,
+     "end": 0.009221361950039864,
+     "pass": true,
+     "tokens": 64
+    },
+    "{\"model.codec\": \"conv8\", \"scale\": 3}": {
+     "start": 5.639880180358887,
+     "end": 0.00823094230145216,
+     "pass": true,
+     "tokens": 95
+    },
+    "{\"model.codec\": \"conv8\", \"scale\": 4}": {
+     "start": 5.658076286315918,
+     "end": 0.0058785248547792435,
+     "pass": true,
+     "tokens": 95
+    },
+    "{\"model.codec\": \"conv8\", \"scale\": 6}": {
+     "start": 5.628030300140381,
+     "end": 0.005335560999810696,
+     "pass": true,
+     "tokens": 77
+    },
+    "{\"model.codec\": \"conv8\", \"scale\": 8}": {
+     "start": 5.59747314453125,
+     "end": 0.008070575073361397,
+     "pass": true,
+     "tokens": 92
+    }
+   },
+   "lidar": {
+    "{\"model.codec\": \"conv8\", \"scale\": 1}": {
+     "start": 5.670831680297852,
+     "end": 0.01937425509095192,
+     "pass": true,
+     "tokens": 308
+    },
+    "{\"model.codec\": \"conv8\", \"scale\": 2}": {
+     "start": 5.677473068237305,
+     "end": 0.05376625061035156,
+     "pass": true,
+     "tokens": 316
+    },
+    "{\"model.codec\": \"conv8\", \"scale\": 4}": {
+     "start": 5.679972171783447,
+     "end": 0.3260332942008972,
+     "pass": true,
+     "tokens": 316
+    },
+    "{\"model.codec\": \"conv8\", \"scale\": 8}": {
+     "start": 5.680604934692383,
+     "end": 0.06748630851507187,
+     "pass": true,
+     "tokens": 308
+    }
+   },
+   "control": {
+    "{\"model.codec\": \"conv8\", \"scale\": 2}": {
+     "start": 5.696094512939453,
+     "end": 0.011531209573149681,
+     "pass": true,
+     "tokens": 70
+    },
+    "{\"model.codec\": \"conv8\", \"scale\": 4}": {
+     "start": 5.703525543212891,
+     "end": 0.01674235798418522,
+     "pass": true,
+     "tokens": 70
+    },
+    "{\"model.codec\": \"conv8\", \"scale\": 8}": {
+     "start": 5.693348407745361,
+     "end": 0.010353032499551773,
+     "pass": true,
+     "tokens": 70
+    },
+    "{\"model.codec\": \"conv8\", \"scale\": 16}": {
+     "start": 5.713257312774658,
+     "end": 0.009220330975949764,
+     "pass": true,
+     "tokens": 70
+    },
+    "{\"model.codec\": \"conv8\", \"scale\": 32}": {
+     "start": 5.702401161193848,
+     "end": 0.01668836921453476,
+     "pass": true,
+     "tokens": 70
+    },
+    "{\"model.codec\": \"conv8\", \"scale\": 64}": {
+     "start": 5.692649841308594,
+     "end": 0.007981895469129086,
+     "pass": true,
+     "tokens": 66
     }
    }
   }

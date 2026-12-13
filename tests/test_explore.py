@@ -8,6 +8,8 @@ import pytest
 sys.path.insert(0, str(Path(__file__).parents[1] / "scripts"))
 import explore as ex
 
+from kairos.dataset import pack_multimodal_data as ex_pack
+
 
 def test_unigram_floor_is_lower_for_predictable_tokens():
     assert (
@@ -74,7 +76,7 @@ def test_report_lists_the_overfit_check_before_the_search():
         },
     }  # fmt: skip
     text = ex.report(state)
-    assert '| lidar | {"scale": 4} | 5.70 | 0.30 | yes |' in text and text.index("Memorised") < text.index("Winner")
+    assert '| lidar | {"scale": 4} |  | 5.70 | 0.30 | yes |' in text and text.index("Memorised") < text.index("Winner")
 
 
 def test_report_without_search_stage_shows_only_the_overfit_table():
@@ -85,3 +87,38 @@ def test_report_without_search_stage_shows_only_the_overfit_table():
         "stages": {"o": {"lidar": {"{}": {"start": 5.7, "end": 5.0, "pass": False}}}},
     }
     assert "Winner" not in ex.report(state) and "| NO |" in ex.report(state)
+
+
+def test_crop_row_reaches_the_target_modality_tokens_at_every_factor():
+    from kairos.tokenizer import KairosTokenizer
+
+    tok = KairosTokenizer()
+    rng = np.random.default_rng(0)
+    audio = {"modality": "audio_caption", "caption": "a sound", "source": "t", "meta": {},
+             "data": ex_pack({"audio": rng.standard_normal(4000).astype(np.float32)})}  # fmt: skip
+    target = ex.modality_tokens(audio, "audio_caption", 32, tok)
+    for f in (8, 16, 32):
+        row, n = ex.crop_row(audio, "audio_caption", f, target, tok)
+        assert abs(n - target) <= 0.15 * target and n == ex.modality_tokens(row, "audio_caption", f, tok)
+
+
+def test_crop_row_leaves_a_shorter_row_unchanged_and_crops_text_and_images():
+    from kairos.tokenizer import KairosTokenizer
+
+    tok = KairosTokenizer()
+    text = {"modality": "text", "text": "abcdefghij" * 40}
+    assert ex.crop_row(text, "text", None, 10_000, tok)[0] is text
+    cut, n = ex.crop_row(text, "text", None, 100, tok)
+    assert len(cut["text"]) < 400 and abs(n - 100) <= 12
+    img = {"modality": "image_caption", "caption": "x", "source": "t", "meta": {},
+           "data": ex_pack({"image": np.zeros((32, 32, 3), np.uint8)})}  # fmt: skip
+    _small, m = ex.crop_row(img, "image_caption", 1, ex.modality_tokens(img, "image_caption", 4, tok), tok)
+    assert m < ex.modality_tokens(img, "image_caption", 1, tok)
+
+
+def test_overfit_plan_has_an_equal_length_scale_stage_with_the_extended_control_grid():
+    import yaml
+
+    plan = yaml.safe_load((Path(__file__).parents[1] / "configs" / "overfit.yaml").read_text())
+    stages = {s["name"]: s for s in plan["stages"]}
+    assert stages["scale_equal"]["crop_tokens"] == "coarsest" and stages["scale"]["factors"]["control"][-2:] == [32, 64]

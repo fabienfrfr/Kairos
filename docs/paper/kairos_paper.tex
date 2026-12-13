@@ -912,33 +912,70 @@ Control & 2: 4.06 & 4: 3.05 & 8: 1.52 & 16: 1.61 & 32: \textbf{0.09} & 64: \text
 \bottomrule
 \end{tabular}
 \caption{One example per modality for each scale factor of the search space (random-byte corruption, one seed, 300 steps); bold: memorized by the criterion of Table~\ref{tab:overfitmm}.
-Factors 32 and 64 for control were added after a first grid stopping at 16 had shown no memorization. Comparing the values at the adjusted factors with Table~\ref{tab:overfitmm} gives the spread between the seed means and the single seed: 0.03 to 0.17 nat.}
+These runs keep the full example at every factor, so they confound the factor with the length of the example (Table~\ref{tab:overfitequal} removes this). Factors 32 and 64 for control were added after a first grid stopping at 16 had shown no memorization. Comparing the values at the adjusted factors with Table~\ref{tab:overfitmm} gives the spread between the seed means and the single seed: 0.03 to 0.17 nat.}
 \label{tab:overfitscale}
 \end{table}
 
-Only video is memorized at the adjusted factors, lidar nearly so, and text, image, audio and control end between $1.3$ and $2.2$ nats. In Table~\ref{tab:overfitscale}, within every modality
-the final value falls as the factor gets coarser (image $4.26 \to 0.01$, audio $3.83 \to 0.03$), with a flat step between lidar factors 1 and 2 ($1.74$, $1.79$) and a stall for control between 8 and 16 ($1.52$, $1.61$) before it is memorized at 32 and 64 ($0.09$, $0.01$).
-The first reading, that a coarser factor keeps fewer tokens and so leaves less to store, holds for all five modalities once control is taken to factor 32, but it is incomplete. We therefore state what the measurements do and do not support.
+At the adjusted factors only video is memorized, lidar nearly so, and text, image, audio and control end between $1.3$ and $2.2$ nats. In Table~\ref{tab:overfitscale}, within every modality the final value falls as the factor gets coarser
+(image $4.26 \to 0.01$, audio $3.83 \to 0.03$, control $4.06 \to 0.01$), which at first looks like a property of the factor. It is not: the full example is kept at every factor, so a finer factor means a longer sequence, with two consequences that the factor itself does not explain.
+First, there is more to store. Second, the windows of a long example are consecutive chunks of 1024 tokens and, at batch 1, a step trains on one of them, so an example spanning $k$ windows gives each about $1/k$ of the steps (image at factor 1: 4 windows; audio at 8 and 16: 2; lidar at 1 and 2: 3 and 2; control at 2 and 4: 3 and 2).
+Image at factor 2 (913 tokens, one window, $2.05$), audio at 32 and control at 8 and 16 fail within a single window, so the length matters beyond the window count.
 
-\paragraph{What a coarse factor memorizes.} That audio is memorized best at factor 64 is not evidence that the model handles audio better: it is the setting that keeps the least of it. On this example the reconstruction after
-downsampling and holding each value (signal-to-noise ratio of the held signal against the original) is $0.4$, $0.2$, $0.1$ and $0.0$ dB at factors 8, 16, 32 and 64: the block means retain almost none of the waveform even at factor 8, so what is stored at 64 is a
-$253$-token summary of the signal, not the signal. The cross-entropy is also per coarse token, and a token stands for 64 samples, so values are not comparable across factors, as already noted for the scale grid. The alternative reading, that the model must
-produce many sequences at once, does not apply: a coarser factor means fewer positions to predict, not more. Control keeps its signal better at moderate factors (SNR $29.8$, $22.8$, $17.0$ and $11.2$ dB at factors 2 to 16), but the factors at which it is memorized, 32 and 64, retain only $6.9$ and $3.4$ dB: memorization again goes with a coarse summary of the signal.
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{lrrrrrrr}
+\toprule
+Modality & Tokens & \multicolumn{6}{c}{Final cross-entropy by scale factor (equal length)} \\
+\midrule
+Image & 116 & 1: 0.01 & 2: 0.01 & 3: 0.01 & 4: 0.05 & 6: 0.01 & \\
+Video & 64--95 & 2: 0.01 & 3: 0.01 & 4: 0.01 & 6: 0.01 & 8: 0.01 & \\
+Lidar & 308--316 & 1: 0.02 & 2: 0.05 & 4: 0.33 & 8: 0.07 & & \\
+Audio & 253--257 & 8: 0.56 & 16: 0.30 & 32: \textbf{2.25} & 64: 0.04 & & \\
+Control & 66--70 & 2: 0.01 & 4: 0.02 & 8: 0.01 & 16: 0.01 & 32: 0.02 & 64: 0.01 \\
+\bottomrule
+\end{tabular}
+\caption{As Table~\ref{tab:overfitscale} (random-byte corruption, one seed, 300 steps, \texttt{conv} codec), but each example is cropped, for every factor, to the number of modality tokens (caption and markers excluded) of the full example at the coarsest factor of that modality.
+All values are below the memorization criterion except audio at factor 32 (bold). The cropped part is the beginning of the signal (a corner for image, a sub-cube for video), so the content differs across factors; for video the crop reaches the target only approximately (64 to 95 tokens against 92).}
+\label{tab:overfitequal}
+\end{table}
 
-\paragraph{An amount of information, not only a length.} Multiplying the number of tokens of the modality by the entropy of their unigram distribution gives a rough quantity to store, in nats: audio 64 about $1.1$k (memorized), image 4 about $0.9$k
-(memorized), lidar 8 about $0.8$k (memorized), lidar 4 about $1.6$k (ends at $0.71$), image 2 about $3.6$k ($2.05$). Control at factor 16 has about $1.3$k and ends at $1.61$, oscillating between $1.5$ and $1.8$ from step 120; at factor 32 it has about $0.6$k and is memorized ($0.09$), and at 64 about $0.3$k ($0.01$).
-Control therefore also fits the reading, but with a threshold lower than the others by a factor of about two on this rough measure (audio 64 at $1.1$k and lidar 4 at $1.6$k, nearly there, against control 16 at $1.3$k, not): its float bytes may be harder to store than their context-free entropy suggests, which we did not test.
-The first grid stopped at factor 16 and wrongly looked like a non-convergence of control; it was a grid that did not go coarse enough. With a lower rate ($2\times10^{-3}$, factor 16, one seed) control descends to $1.91$ then rises to $2.87$, so the floor at 16 is not simply a rate that is too high.
-We did not test a longer run or a decaying rate for control at factor 16.
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{lrrrrrr}
+\toprule
+Modality & \multicolumn{6}{c}{Factor: steps to $1/2$ / steps to $1/10$ of the starting cross-entropy (equal length)} \\
+\midrule
+Image & 1: 60/120 & 2: 60/90 & 3: 30/90 & 4: 60/120 & 6: 60/90 &  \\
+Video & 2: 60/60 & 3: 60/90 & 4: 60/90 & 6: 30/60 & 8: 60/90 &  \\
+Lidar & 1: 30/150 & 2: 30/150 & 4: 30/180 & 8: 30/210 &  &  \\
+Audio & 8: 60/270 & 16: 60/150 & 32: 60/-- & 64: 60/90 &  &  \\
+Control & 2: 60/60 & 4: 60/90 & 8: 60/60 & 16: 60/60 & 32: 60/90 & 64: 60/60 \\
+\bottomrule
+\end{tabular}
+\caption{Convergence speed of the runs of Table~\ref{tab:overfitequal}, read on the saved curves: first evaluation step (every 30 steps) at which the training cross-entropy on the single example is at most one half, then one tenth, of its value at step 0; ``--'' when it is not reached in 300 steps.
+One seed, rate with 5\% warmup and cosine decay to zero over the 300 steps: the values have a resolution of 30 steps and depend on that horizon, so they order the settings under this protocol and are not rates.}
+\label{tab:overfitspeed}
+\end{table}
 
-\paragraph{Plateaus.} The text cut to 300 characters reaches $0.04$ in 300 steps against $1.59$ for the full 893 characters, which shows that the full example is not memorized \emph{in this budget}. For the curves of
-Table~\ref{tab:overfitscale} the evidence is weaker: audio at factor 8 is flat at $3.83$ over the last 90 steps and audio at 32 near $1.9$, so these are not slow descents we can assume would end at zero with more steps; we did not extend any run. That the
-model of 3.8\,M parameters has the capacity for these examples is an inference from its size, not something tested.
 
-These runs are not a measure of which factor is best: a coarser factor is easier to memorize because it keeps less, and the cross-entropy is not comparable across factors; generalization is the subject of the next subsection and of the planned exploration.
-They prepare it: trained alone on a single example short enough, image and video are memorized within 300 steps, so that their absence of movement in the real runs is not an inability to fit. The limits are one example per modality (so the modality cannot be separated from
-the example chosen), two seeds for Table~\ref{tab:overfitmm} and one for Table~\ref{tab:overfitscale} (the two give the same value to within $0.03$ to $0.17$ nat at the adjusted factors), 300 steps, a constant rate, one CPU core and a single codec in the scale runs; length, entropy and the number of distinct
-values are correlated across our six examples, so no causal statement is made about any of them.
+\paragraph{At equal length every factor memorizes, with one exception.} In Table~\ref{tab:overfitequal} all factors of image, video, lidar and control reach a cross-entropy of $0.33$ or less, including the finest ones that stay at $4.26$ (image 1), $1.74$ (lidar 1) or $4.06$ (control 2) at full length. The
+non-convergence of control in the first grid, which stopped at factor 16, was therefore the length of the example and not a property of the modality. In audio, factors 8, 16 and 64 are memorized ($0.56$, $0.30$, $0.04$) and factor 32 is not ($2.25$). Two earlier runs show that this last value
+should not be interpreted as a property of factor 32: a first hand-made crop of the same signal to 292 tokens, with the same protocol and seed, gave $0.28$, $1.20$ and $0.40$ at factors 8, 16 and 32, against $0.56$, $0.30$ and $2.25$ here. The same factor ends anywhere between $0.40$ and $2.25$ depending on the crop, which a single seed with a
+peak rate of $8\times10^{-3}$ (5\% warmup, then cosine decay to zero over the 300 steps) and curves that oscillate by several tenths of a nat cannot resolve. We therefore make no claim about which audio factor is harder; three or more seeds would be needed, and we did not run them.
+Table~\ref{tab:overfitspeed} gives the convergence speed read on the saved curves: steps to one half and one tenth of the starting value, whose resolution is 30 steps and which depend on the decay of the rate over a fixed horizon of 300 steps.
+
+\paragraph{What a coarse factor memorizes.} Memorizing the coarsest setting is not evidence that the model handles the modality better: it is the setting that keeps the least of it. On this audio example the reconstruction after downsampling and holding each value
+(signal-to-noise ratio of the held signal against the original) is $0.4$, $0.2$, $0.1$ and $0.0$ dB at factors 8, 16, 32 and 64: the block means retain almost none of the waveform even at factor 8, so what is stored at 64 is a $253$-token summary, not the signal. For control the ratio
+is $29.8$, $22.8$, $17.0$, $11.2$, $6.9$ and $3.4$ dB at factors 2 to 64. The cross-entropy is also per coarse token, a token standing for up to 64 samples, so its values are not comparable across factors. The reading that a coarse factor makes the model produce many sequences at once does not apply: a coarser factor means fewer positions to predict.
+
+\paragraph{Plateaus.} The text cut to 300 characters reaches $0.04$ in 300 steps against $1.59$ for the full 893 characters: the full example is not memorized \emph{in this budget}, which is again a length effect. For the curves at full length the evidence is weaker: audio at factor 8 is flat at $3.83$ over the last
+90 steps and audio at 32 near $1.9$, but the rate has fallen below $1.8\times10^{-3}$ after step 210 and is near zero at the end, so a flat tail is what the schedule imposes and is no evidence of a plateau of the model; runs at a constant rate, which we did not make, would be needed to tell. That the model of 3.8\,M parameters has the capacity for these examples is an inference from its size, not something we tested.
+
+These runs do not measure which factor is best, and Table~\ref{tab:overfitequal} says that memorization alone does not separate them: every factor can be memorized when the example is short enough, and the cross-entropy is not comparable across factors; generalization is the subject of the next subsection and of the planned exploration.
+They prepare it: trained alone on a single example short enough, image and video are memorized within 300 steps at every factor tested, so their absence of movement in the real runs below is not an inability to fit. The limits are one example per modality (the modality cannot be separated from the example chosen), two seeds for Table~\ref{tab:overfitmm}
+and one for Tables~\ref{tab:overfitscale} and~\ref{tab:overfitequal} (the seed means and the single seed differ by $0.03$ to $0.17$ nat at the adjusted factors, but audio shows much larger variations between crops), 300 steps, a rate that decays to zero within the run, one CPU core, and a single codec in the scale runs.
 
 \subsection{Multimodal training on the real datasets: audit, start and learning curves}\label{sec:readiness}
 

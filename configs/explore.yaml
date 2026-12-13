@@ -24,7 +24,7 @@ stages:
         video_caption: [2, 3, 4, 6, 8]
         lidar: [1, 2, 4, 8]
         audio_caption: [8, 16, 32, 64]
-        control: [2, 4, 8, 16]
+        control: [2, 4, 8, 16, 32, 64]
       model.codec: [conv8, patch]
   - name: optim
     mode: mixed
