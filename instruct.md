@@ -30,6 +30,7 @@
 - Commentaires max une ligne isolée par logique changeuse, jamais consécutives
 - Pas de docstrings multilignes ; résumé ≤100 caractères quand requis par outil/CI
 - Appliquer d'abord aux fichiers touchés (refactor global non requis sauf demande explicite)
+- Code à la volée utile au projet → consolidé dans le repo (emplacement adapté + test), pas laissé jetable
 
 ## Livrables obligatoires (chaque réponse)
 Un ZIP mis à jour du projet contenant code + configs :
