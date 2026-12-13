@@ -75,3 +75,5 @@ The first stage, `overfit`, checks that each modality can memorise a single exam
 `make overfit` runs every overfit test: the text ablations above, one example per modality (`PART=multimodal`) and one per scale factor and codec (`PART=scale`, plan `configs/overfit.yaml`); results in `docs/experiments/results/overfit/`.
 
 Part `scale_equal` (`make overfit PART=scale_equal`) repeats the scale grid with every factor of a modality cropped to the same number of modality tokens; the plain `scale` part keeps the full example and confounds the factor with its length.
+
+`make heatmaps` redraws the two heatmap figures of the paper (`docs/paper/fig_curves_heatmap.pdf`, `fig_overfit_heatmap.pdf`) from the saved results.

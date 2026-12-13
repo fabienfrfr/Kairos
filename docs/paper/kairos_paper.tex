@@ -959,6 +959,14 @@ One seed, rate with 5\% warmup and cosine decay to zero over the 300 steps: the 
 \label{tab:overfitspeed}
 \end{table}
 
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=0.92\linewidth]{fig_overfit_heatmap.pdf}
+    \caption{One example per modality and scale factor, cross-entropy on that example (log scale, rows: modality and factor, columns: step; the number is the value at step 300): the full example (left, Table~\ref{tab:overfitscale}) and the example cropped to the same number of modality tokens at every factor (right, Table~\ref{tab:overfitequal}). The left panel stays dark where the example is long; the right panel is almost entirely yellow.
+    At full length, video at factor 6 falls to $0.16$ at step 120, jumps back to $5.77$, the untrained value, at step 150 and recovers to $0.03$ by step 210: a transient divergence under a rate still above $4\times10^{-3}$. One seed.}
+    \label{fig:overfitheat}
+\end{figure}
+
 
 \paragraph{At equal length every factor memorizes, with one exception.} In Table~\ref{tab:overfitequal} all factors of image, video, lidar and control reach a cross-entropy of $0.33$ or less, including the finest ones that stay at $4.26$ (image 1), $1.74$ (lidar 1) or $4.06$ (control 2) at full length. The
 non-convergence of control in the first grid, which stopped at factor 16, was therefore the length of the example and not a property of the modality. In audio, factors 8, 16 and 64 are memorized ($0.56$, $0.30$, $0.04$) and factor 32 is not ($2.25$). Two earlier runs show that this last value
@@ -1053,6 +1061,14 @@ comparable across steps (the training loss itself changes definition with the no
     \label{fig:curves}
 \end{figure}
 
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\linewidth]{fig_curves_heatmap.pdf}
+    \caption{The runs of Figure~\ref{fig:curves} as a heatmap: plain cross-entropy per modality (rows) at every evaluated step (columns), minus $\ln 290$, on the training windows (left) and on unseen rows (right); blue is below the untrained value, red above, and the number is the value at step 400.
+    Text and lidar are the only rows that turn clearly blue, on both sets; image, video and audio stay close to white or light blue, and control alternates between slightly below and above the untrained value.}
+    \label{fig:curvesheat}
+\end{figure}
+
 \begin{table}[t]
 \centering
 \small
@@ -1118,7 +1134,7 @@ rows (untrained value $5.67$), and the first evaluated step at which half of the
     \label{fig:scalegrid}
 \end{figure}
 
-Trained alone, image and video fall on the training windows by $0.2$ to $1.1$ nats within 20 steps, more with coarser factors (fewer tokens to fit), but on unseen rows
+Trained alone, image and video fall on the training windows by $0.2$ to $1.1$ nats within 20 steps, more with coarser factors (fewer tokens to fit, a confound with length examined in Section~\ref{sec:overfitmm} and Figure~\ref{fig:overfitheat}), but on unseen rows
 the cross-entropy ends at the untrained value (image, factor 1: $5.66$) or above it for every factor (up to 6.45 for video): the model memorizes its eight rows and
 predicts other rows worse than an untrained model, so no factor tried makes image or video generalize in this budget. Control moves least (training 5.50, 5.49 and 5.37;
 unseen 5.57, 5.63 and 5.80), and its finest factor, 4, is the only one ending below the untrained value on unseen rows, by $0.12$: a weak hint that
