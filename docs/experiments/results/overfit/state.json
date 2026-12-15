@@ -10,7 +10,14 @@
  "done": [
   "multimodal",
   "scale",
-  "scale_equal"
+  "scale_equal",
+  "scale",
+  "scale_equal",
+  "scale",
+  "text_crop",
+  "lr_probe",
+  "lr_probe",
+  "audio_crop"
  ],
  "stages": {
   "multimodal": {
@@ -92,120 +99,154 @@
     "{\"model.codec\": \"conv8\", \"scale\": 8}": {
      "start": 5.683608055114746,
      "end": 3.8290534019470215,
-     "pass": false
+     "pass": false,
+     "tokens": null
     },
     "{\"model.codec\": \"conv8\", \"scale\": 16}": {
      "start": 5.693289756774902,
      "end": 2.9748904705047607,
-     "pass": false
+     "pass": false,
+     "tokens": null
     },
     "{\"model.codec\": \"conv8\", \"scale\": 32}": {
      "start": 5.695309162139893,
      "end": 1.937766194343567,
-     "pass": false
+     "pass": false,
+     "tokens": null
     },
     "{\"model.codec\": \"conv8\", \"scale\": 64}": {
      "start": 5.668514251708984,
      "end": 0.027996063232421875,
-     "pass": true
+     "pass": true,
+     "tokens": null
     }
    },
    "image_caption": {
     "{\"model.codec\": \"conv8\", \"scale\": 1}": {
      "start": 5.681352138519287,
      "end": 4.256096363067627,
-     "pass": false
+     "pass": false,
+     "tokens": null
     },
     "{\"model.codec\": \"conv8\", \"scale\": 2}": {
      "start": 5.687708377838135,
      "end": 2.054659605026245,
-     "pass": false
+     "pass": false,
+     "tokens": null
     },
     "{\"model.codec\": \"conv8\", \"scale\": 3}": {
      "start": 5.66873025894165,
      "end": 1.1025722026824951,
-     "pass": false
+     "pass": false,
+     "tokens": null
     },
     "{\"model.codec\": \"conv8\", \"scale\": 4}": {
      "start": 5.6825761795043945,
      "end": 0.01611703634262085,
-     "pass": true
+     "pass": true,
+     "tokens": null
     },
     "{\"model.codec\": \"conv8\", \"scale\": 6}": {
      "start": 5.654746055603027,
      "end": 0.012951720505952835,
-     "pass": true
+     "pass": true,
+     "tokens": null
     }
    },
    "video_caption": {
     "{\"model.codec\": \"conv8\", \"scale\": 2}": {
      "start": 5.676388263702393,
      "end": 2.6603362560272217,
-     "pass": false
+     "pass": false,
+     "tokens": null
     },
     "{\"model.codec\": \"conv8\", \"scale\": 3}": {
      "start": 5.669899940490723,
      "end": 0.5010971426963806,
-     "pass": true
+     "pass": true,
+     "tokens": null
     },
     "{\"model.codec\": \"conv8\", \"scale\": 4}": {
      "start": 5.641442775726318,
      "end": 0.03175494447350502,
-     "pass": true
+     "pass": true,
+     "tokens": null
     },
     "{\"model.codec\": \"conv8\", \"scale\": 6}": {
      "start": 5.6338677406311035,
      "end": 0.013645421713590622,
-     "pass": true
+     "pass": true,
+     "tokens": null
     },
     "{\"model.codec\": \"conv8\", \"scale\": 8}": {
      "start": 5.59747314453125,
      "end": 0.009708896279335022,
-     "pass": true
+     "pass": true,
+     "tokens": null
     }
    },
    "lidar": {
     "{\"model.codec\": \"conv8\", \"scale\": 1}": {
      "start": 5.678926467895508,
      "end": 1.7394514083862305,
-     "pass": false
+     "pass": false,
+     "tokens": null
     },
     "{\"model.codec\": \"conv8\", \"scale\": 2}": {
      "start": 5.674232006072998,
      "end": 1.7862279415130615,
-     "pass": false
+     "pass": false,
+     "tokens": null
     },
     "{\"model.codec\": \"conv8\", \"scale\": 4}": {
      "start": 5.677849292755127,
      "end": 0.7060999274253845,
-     "pass": false
+     "pass": false,
+     "tokens": null
     },
     "{\"model.codec\": \"conv8\", \"scale\": 8}": {
      "start": 5.680604934692383,
      "end": 0.06748630851507187,
-     "pass": true
+     "pass": true,
+     "tokens": null
     }
    },
    "control": {
     "{\"model.codec\": \"conv8\", \"scale\": 2}": {
      "start": 5.696605205535889,
      "end": 4.058714866638184,
-     "pass": false
+     "pass": false,
+     "tokens": null
     },
     "{\"model.codec\": \"conv8\", \"scale\": 4}": {
      "start": 5.684439182281494,
      "end": 3.0548441410064697,
-     "pass": false
+     "pass": false,
+     "tokens": null
     },
     "{\"model.codec\": \"conv8\", \"scale\": 8}": {
      "start": 5.707742691040039,
      "end": 1.5232462882995605,
-     "pass": false
+     "pass": false,
+     "tokens": null
     },
     "{\"model.codec\": \"conv8\", \"scale\": 16}": {
      "start": 5.698042869567871,
      "end": 1.6122822761535645,
-     "pass": false
+     "pass": false,
+     "tokens": null
+    },
+    "{\"model.codec\": \"conv8\", \"scale\": 32}": {
+     "start": 5.716768741607666,
+     "end": 0.09194707125425339,
+     "pass": true,
+     "tokens": null
+    },
+    "{\"model.codec\": \"conv8\", \"scale\": 64}": {
+     "start": 5.692649841308594,
+     "end": 0.007998225279152393,
+     "pass": true,
+     "tokens": null
     }
    }
   },
@@ -362,6 +403,54 @@
      "end": 0.007981895469129086,
      "pass": true,
      "tokens": 66
+    }
+   }
+  },
+  "text_crop": {
+   "text": {
+    "{\"scale\": null, \"train.noise_kind\": \"mask\"}": {
+     "start": 5.6834564208984375,
+     "end": 0.11856839805841446,
+     "pass": true,
+     "tokens": 301
+    }
+   }
+  },
+  "lr_probe": {
+   "control": {
+    "{\"model.codec\": \"conv8\", \"scale\": 16, \"train.lr\": 0.002}": {
+     "start": 5.698042869567871,
+     "end": 2.8696491718292236,
+     "pass": false,
+     "tokens": null
+    }
+   }
+  },
+  "audio_crop": {
+   "audio_caption": {
+    "{\"model.codec\": \"conv8\", \"scale\": 8}": {
+     "start": 5.7042927742004395,
+     "end": 0.013643203303217888,
+     "pass": true,
+     "tokens": 203
+    },
+    "{\"model.codec\": \"conv8\", \"scale\": 16}": {
+     "start": 5.684966564178467,
+     "end": 0.009182881563901901,
+     "pass": true,
+     "tokens": 203
+    },
+    "{\"model.codec\": \"conv8\", \"scale\": 32}": {
+     "start": 5.704451084136963,
+     "end": 2.137385606765747,
+     "pass": false,
+     "tokens": 203
+    },
+    "{\"model.codec\": \"conv8\", \"scale\": 64}": {
+     "start": 5.659948348999023,
+     "end": 0.07743857800960541,
+     "pass": true,
+     "tokens": 201
     }
    }
   }

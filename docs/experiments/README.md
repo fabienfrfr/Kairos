@@ -76,4 +76,6 @@ The first stage, `overfit`, checks that each modality can memorise a single exam
 
 Part `scale_equal` (`make overfit PART=scale_equal`) repeats the scale grid with every factor of a modality cropped to the same number of modality tokens; the plain `scale` part keeps the full example and confounds the factor with its length.
 
-`make heatmaps` redraws the two heatmap figures of the paper (`docs/paper/fig_curves_heatmap.pdf`, `fig_overfit_heatmap.pdf`) from the saved results.
+`make heatmaps` redraws the heatmap of the one-example grids of the paper (`docs/paper/fig_overfit_heatmap.pdf`) from the saved results.
+
+`make overfit-report` regenerates `docs/paper/tables/overfit_speed.tex` and `results/overfit/convergence_scale_equal.json` from the saved curves; each stage records the plan it ran with in `results/overfit/plans/`. The text-ablation results (`results/convergence_*.jsonl`) are not part of this snapshot, so the tests that compare them with the paper need them restored.

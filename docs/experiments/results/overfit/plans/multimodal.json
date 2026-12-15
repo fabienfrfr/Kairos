@@ -1,0 +1,23 @@
+{
+ "plan": {
+  "max_candidates": 64,
+  "rows": 1,
+  "rungs": 1,
+  "seeds": 2,
+  "steps": 300
+ },
+ "stage": {
+  "max_ce": 0.5,
+  "max_ratio": 0.1,
+  "mode": "overfit",
+  "name": "multimodal",
+  "space": {
+   "train.noise_kind": [
+    "uniform",
+    "mask"
+   ]
+  },
+  "steps": 300,
+  "stop_on_fail": false
+ }
+}

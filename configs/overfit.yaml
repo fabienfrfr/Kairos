@@ -39,3 +39,33 @@ stages:
       audio_caption: [8, 16, 32, 64]
       control: [2, 4, 8, 16, 32, 64]
     space: {model.codec: [conv8, patch]}
+  - name: text_crop
+    mode: overfit  # the text example cropped to 300 tokens: separates its length from the modality
+    steps: 300
+    modalities: [text]
+    crop_tokens: 300
+    max_ce: 0.5
+    max_ratio: 0.1
+    stop_on_fail: false
+    space: {train.noise_kind: [mask]}
+  - name: lr_probe
+    mode: overfit  # control at factor 16 at two peak rates: is the floor a rate that is too high?
+    steps: 300
+    modalities: [control]
+    only_listed: true
+    factors: [16]
+    max_ce: 0.5
+    max_ratio: 0.1
+    stop_on_fail: false
+    space: {train.lr: [0.002], model.codec: [conv8]}  # the peak rate of 8e-3 is the `scale` stage
+  - name: audio_crop
+    mode: overfit  # audio at every factor on a second crop length (200 tokens): is a factor-specific result stable across crops?
+    steps: 300
+    modalities: [audio_caption]
+    only_listed: true
+    crop_tokens: 200
+    factors: {audio_caption: [8, 16, 32, 64]}
+    max_ce: 0.5
+    max_ratio: 0.1
+    stop_on_fail: false
+    space: {model.codec: [conv8, patch]}

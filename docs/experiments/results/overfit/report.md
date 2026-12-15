@@ -34,6 +34,8 @@
 | control | {"model.codec": "conv8", "scale": 4} |  | 5.68 | 3.05 | NO |
 | control | {"model.codec": "conv8", "scale": 8} |  | 5.71 | 1.52 | NO |
 | control | {"model.codec": "conv8", "scale": 16} |  | 5.70 | 1.61 | NO |
+| control | {"model.codec": "conv8", "scale": 32} |  | 5.72 | 0.09 | yes |
+| control | {"model.codec": "conv8", "scale": 64} |  | 5.69 | 0.01 | yes |
 | audio_caption | {"model.codec": "conv8", "scale": 8} | 257 | 5.69 | 0.56 | yes |
 | audio_caption | {"model.codec": "conv8", "scale": 16} | 257 | 5.69 | 0.30 | yes |
 | audio_caption | {"model.codec": "conv8", "scale": 32} | 255 | 5.70 | 2.25 | NO |
@@ -58,6 +60,12 @@
 | control | {"model.codec": "conv8", "scale": 16} | 70 | 5.71 | 0.01 | yes |
 | control | {"model.codec": "conv8", "scale": 32} | 70 | 5.70 | 0.02 | yes |
 | control | {"model.codec": "conv8", "scale": 64} | 66 | 5.69 | 0.01 | yes |
+| text | {"scale": null, "train.noise_kind": "mask"} | 301 | 5.68 | 0.12 | yes |
+| control | {"model.codec": "conv8", "scale": 16, "train.lr": 0.002} |  | 5.70 | 2.87 | NO |
+| audio_caption | {"model.codec": "conv8", "scale": 8} | 203 | 5.70 | 0.01 | yes |
+| audio_caption | {"model.codec": "conv8", "scale": 16} | 203 | 5.68 | 0.01 | yes |
+| audio_caption | {"model.codec": "conv8", "scale": 32} | 203 | 5.70 | 2.14 | NO |
+| audio_caption | {"model.codec": "conv8", "scale": 64} | 201 | 5.66 | 0.08 | yes |
 
 
 Retained: {}, scale factors {"image_caption": 2, "video_caption": 4, "lidar": 4, "audio_caption": 32, "control": 8}

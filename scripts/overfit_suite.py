@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).parents[1]
+RESULTS = ROOT / "docs" / "experiments" / "results" / "overfit"
 TEXT = [
     ["run_convergence_experiments.py", "tables"],
     ["run_convergence_experiments.py", "flow"],
@@ -16,7 +17,8 @@ TEXT = [
     ["run_training_algorithms.py", "sweep"],
     ["run_training_algorithms.py", "final"],
 ]
-PARTS = ("text", "multimodal", "scale")
+EXPLORE_PARTS = ("multimodal", "scale", "scale_equal", "text_crop", "lr_probe")
+PARTS = ("text", *EXPLORE_PARTS)
 
 
 def commands(parts: list[str], source: str, budget_s: float | None) -> list[list[str]]:
@@ -26,13 +28,14 @@ def commands(parts: list[str], source: str, budget_s: float | None) -> list[list
     out = []
     if "text" in parts:
         out += [[*py, str(ROOT / "scripts" / s), cmd, *budget] for s, cmd in TEXT]
-    for part in ("multimodal", "scale"):
-        if part in parts:
-            out.append([
-                *py, str(ROOT / "scripts" / "explore.py"), "run", "--plan", str(ROOT / "configs" / "overfit.yaml"),
-                "--stage", part, "--source", source, "--results",
-                str(ROOT / "docs" / "experiments" / "results" / "overfit"), *budget,
-            ])  # fmt: skip
+    wanted = [part for part in EXPLORE_PARTS if part in parts]
+    explore = [*py, str(ROOT / "scripts" / "explore.py")]
+    common = ["--plan", str(ROOT / "configs" / "overfit.yaml"), "--source", source, "--results", str(RESULTS)]
+    if wanted:
+        out.append([*explore, "measure", *common])
+    out += [[*explore, "run", *common, "--stage", part, *budget] for part in wanted]
+    if "scale_equal" in wanted:
+        out.append([*py, str(ROOT / "scripts" / "overfit_report.py")])
     return out
 
 

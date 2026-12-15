@@ -1,0 +1,32 @@
+{
+ "plan": {
+  "max_candidates": 64,
+  "rows": 1,
+  "rungs": 1,
+  "seeds": 1,
+  "steps": 300
+ },
+ "stage": {
+  "factors": [
+   16
+  ],
+  "max_ce": 0.5,
+  "max_ratio": 0.1,
+  "modalities": [
+   "control"
+  ],
+  "mode": "overfit",
+  "name": "lr_probe",
+  "only_listed": true,
+  "space": {
+   "model.codec": [
+    "conv8"
+   ],
+   "train.lr": [
+    0.002
+   ]
+  },
+  "steps": 300,
+  "stop_on_fail": false
+ }
+}

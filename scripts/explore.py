@@ -3,19 +3,15 @@
 from __future__ import annotations
 
 import argparse
-import copy
-import hashlib
 import itertools
 import json
 import math
 import pickle
-import random
 import statistics
 import sys
 import time
 from pathlib import Path
 
-import numpy as np
 import yaml
 from tqdm import tqdm
 
@@ -23,13 +19,18 @@ ROOT = Path(__file__).parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import check_pretraining_readiness as rd
 import learning_curves as lc
+from exploration.measures import (
+    crop_row,
+    distortion,
+    modality_tokens,
+    n_windows,
+    token_entropy,
+    unigram_floor,
+)
+from exploration.modalities import KEY
+from exploration.plan import apply_overrides, candidates, keep_half, overfit_factors, overfit_modalities, tag_of
 
 RESULTS = ROOT / "docs" / "experiments" / "results" / "explore"
-CODECS = {"conv8": {"codec_mode": "conv", "codec_conv_channels_per_group": 8}, "patch": {"codec_mode": "patch"}}
-KEY = {
-    "text": "TEXT", "image_caption": "IMAGE", "video_caption": "VIDEO", "lidar": "LIDAR",
-    "audio_caption": "AUDIO", "control": "CONTROL",
-}  # fmt: skip
 
 
 class Budget(Exception):
@@ -49,121 +50,6 @@ def log(msg: str) -> None:
         fh.write(line + "\n")
 
 
-def _psnr(ref: np.ndarray, approx: np.ndarray, peak: float) -> float:
-    mse = float(np.mean((ref.astype(np.float64) - approx.astype(np.float64)) ** 2))
-    return math.inf if mse == 0 else 10 * math.log10(peak**2 / mse)
-
-
-def _hw_roundtrip(frame: np.ndarray, f: int) -> np.ndarray:
-    from kairos.tokenizer import KairosTokenizer
-
-    small = KairosTokenizer._scale_hw(frame, f).repeat(f, 0).repeat(f, 1)
-    return small[: frame.shape[0], : frame.shape[1]]
-
-
-def _1d_roundtrip(x: np.ndarray, f: int) -> np.ndarray:
-    from kairos.tokenizer import KairosTokenizer
-
-    return KairosTokenizer._decimate_1d(x, f).repeat(f, axis=0)[: len(x)]
-
-
-def distortion(modality: str, arrays: dict, f: int) -> float:
-    """PSNR (dB, pixels) or SNR (dB, signals) after downsampling and nearest upsampling; lidar: 10*log10(1/f)."""
-    if modality == "image_caption":
-        return _psnr(arrays["image"], _hw_roundtrip(arrays["image"], f), 255.0)
-    if modality == "video_caption":
-        v = arrays["video"]
-        return _psnr(v, np.stack([_hw_roundtrip(fr, f) for fr in v]), 255.0)
-    if modality == "lidar":
-        return -10 * math.log10(f)  # points kept: a rate, not a reconstruction error
-    x = arrays["audio"] if modality == "audio_caption" else arrays["state"]
-    x = x.reshape(len(x), -1).astype(np.float64)
-    approx = np.stack([_1d_roundtrip(x[:, j], f) for j in range(x.shape[1])], axis=1)
-    err = float(np.mean((x - approx) ** 2))
-    return math.inf if err == 0 else 10 * math.log10(float(np.mean(x**2)) / err)
-
-
-def _crop_arrays(arrays: dict, modality: str, frac: float) -> dict:
-    """Keep a fraction of the raw example: samples, points, a square image corner or a video sub-cube."""
-    if modality == "image_caption":
-        side = max(1, round(arrays["image"].shape[0] * math.sqrt(frac)))
-        return {"image": arrays["image"][:side, :side]}
-    if modality == "video_caption":
-        t, h, _, _ = arrays["video"].shape
-        k = frac ** (1 / 3)
-        t2, s2 = max(1, round(t * k)), max(1, round(h * k))
-        return {"video": arrays["video"][:t2, :s2, :s2]}
-    return {key: v[: max(1, round(len(v) * frac))] for key, v in arrays.items()}
-
-
-def modality_tokens(row: dict, modality: str, factor: int | None, tokenizer) -> int:
-    """Tokens of the modality itself (caption and markers excluded) at this scale factor."""
-    from kairos.dataset import _segments_for
-    from kairos.tokenizer import Modality
-
-    enc = tokenizer.encode_multimodal(_segments_for(row, {modality: factor} if factor else {}))
-    return int((enc["modality_ids"] == int(Modality[KEY[modality]])).sum())
-
-
-def crop_row(
-    row: dict, modality: str, factor: int | None, target: int, tokenizer, tol: float = 0.12
-) -> tuple[dict, int]:
-    """Crop a row so its modality tokens are about `target` at this factor; returns (row, tokens). Never pads."""
-    from kairos.dataset import pack_multimodal_data, unpack_multimodal_data
-
-    def encode(r):
-        return modality_tokens(r, modality, factor, tokenizer)
-
-    def cut(frac):
-        if modality == "text":
-            return {**row, "text": row["text"][: max(1, round(len(row["text"]) * frac))]}
-        arrays = _crop_arrays(unpack_multimodal_data(row["data"]), modality, frac)
-        return {**row, "data": pack_multimodal_data(arrays)}
-
-    n = encode(row)
-    if n <= target * (1 + tol):
-        return row, n
-    best, frac = (row, n), target / n
-    for _ in range(8):
-        cand = cut(min(frac, 1.0))
-        c = encode(cand)
-        if abs(c - target) < abs(best[1] - target):
-            best = (cand, c)
-        if abs(c - target) <= tol * target:
-            break
-        frac *= target / c
-    return best
-
-
-def unigram_floor(train_ids: list[int], held_ids: list[int], vocab: int) -> float:
-    """Cross-entropy (nats) on held-out tokens of a Laplace-smoothed unigram fitted on the training tokens."""
-    counts = np.bincount(np.asarray(train_ids, dtype=np.int64), minlength=vocab).astype(np.float64) + 1.0
-    logp = np.log(counts / counts.sum())
-    return float(-logp[np.asarray(held_ids, dtype=np.int64)].mean())
-
-
-def keep_half(scores: dict) -> list:
-    """Best half (rounded up) of candidates by mean gain, ties broken by the candidate key."""
-    ranked = sorted(scores, key=lambda k: (-statistics.fmean(scores[k]), str(k)))
-    return ranked[: max(1, math.ceil(len(ranked) / 2))]
-
-
-def candidates(stage: dict, max_candidates: int, seed: int = 0) -> dict[str, list[dict]]:
-    """Per target ("mixed" or a modality): the override dicts to try, randomly subsampled beyond max_candidates."""
-    space = dict(stage["space"])
-    targets = {"mixed": space} if stage["mode"] == "mixed" else {}
-    if stage["mode"] == "isolated":
-        scale = space.pop("scale")
-        targets = {m: {"scale": fs, **space} for m, fs in scale.items()}
-    out = {}
-    for target, sp in targets.items():
-        combos = [dict(zip(sp, vals, strict=True)) for vals in itertools.product(*sp.values())]
-        if len(combos) > max_candidates:
-            combos = random.Random(seed).sample(combos, max_candidates)
-        out[target] = combos
-    return out
-
-
 def device_report() -> tuple[str, bool]:
     """One line on the torch build and the device training will use; True when a GPU is visible."""
     import torch
@@ -178,24 +64,6 @@ def device_report() -> tuple[str, bool]:
     if torch.cuda.is_available():
         return f"torch {torch.__version__} ({build}), GPU: {torch.cuda.get_device_name(0)}", True
     return f"torch {torch.__version__} ({build}), no GPU visible: training on CPU", False
-
-
-def apply_overrides(cfg: dict, overrides: dict) -> dict:
-    """Dotted keys into a copy of the config; model.codec expands to the codec fields, scale and mix.* are skipped."""
-    cfg = copy.deepcopy(cfg)
-    for key, value in overrides.items():
-        if key == "scale" or key.startswith("mix."):
-            continue
-        if key == "model.codec":
-            cfg["model"].update(CODECS[value])
-            continue
-        section, name = key.split(".", 1)
-        cfg.setdefault(section, {})[name] = value
-    return cfg
-
-
-def tag_of(overrides: dict) -> str:
-    return hashlib.sha1(json.dumps(overrides, sort_keys=True).encode()).hexdigest()[:10]
 
 
 class Explorer:
@@ -248,11 +116,13 @@ class Explorer:
         tok, mid = KairosTokenizer(), int(Modality[KEY[m]])
         train, held = self.rows[m]
         train = train[: self.plan["rows"]]
-        ids, lens = {"train": [], "held": []}, []
+        ids, lens, train_lens = {"train": [], "held": []}, [], []
         for split, group in (("train", train), ("held", held)):
             for ex in group:
                 enc = tok.encode_multimodal(_segments_for(ex, {m: f} if f else {}))
                 lens.append(len(enc["input_ids"]))
+                if split == "train":
+                    train_lens.append(lens[-1])
                 ids[split] += enc["input_ids"][enc["modality_ids"] == mid].tolist()
         dist = (
             math.inf
@@ -262,15 +132,19 @@ class Explorer:
         return {
             "modality": m, "factor": f, "tokens_per_row": statistics.fmean(lens), "max_tokens": max(lens),
             "fits_window": max(lens) <= self.base["data"]["max_len"], "distortion_db": dist,
+            "modality_tokens": len(ids["train"]) / len(train), "entropy_nats": token_entropy(ids["train"]),
+            "windows": n_windows(max(train_lens), self.base["data"]["max_len"]),
             "floor": unigram_floor(ids["train"], ids["held"], len(tok)),
         }  # fmt: skip
 
     def measure(self) -> list[dict]:
         """Stage 0, no training: tokens, window fit, distortion and floor for every scale factor in the plan."""
-        table = []
+        table, done = [], set()
         for stage in self.plan["stages"]:
-            for m, fs in stage["space"].get("scale", {}).items():
-                table += [self.measure_one(m, f) for f in fs if m in self.rows]
+            grid = stage["space"].get("scale") or stage.get("factors")
+            for m, fs in (grid if isinstance(grid, dict) else {}).items():
+                table += [self.measure_one(m, f) for f in fs if m in self.rows and (m, f) not in done]
+                done |= {(m, f) for f in fs}
         RESULTS.mkdir(parents=True, exist_ok=True)
         (RESULTS / "measure.json").write_text(json.dumps(table, indent=1))
         return table
@@ -427,11 +301,8 @@ class Explorer:
         name, out, failed = stage["name"], {}, []
         thr, ratio = stage.get("max_ce", 0.5), stage.get("max_ratio", 0.1)
         variants = [dict(zip(stage["space"], v, strict=True)) for v in itertools.product(*stage["space"].values())]
-        only = stage.get("factors") if isinstance(stage.get("factors"), dict) else None
-        for m in [m for m in self.rows if only is None or m in only]:
-            extra = stage.get("factors", [])
-            extra = extra.get(m, []) if isinstance(extra, dict) else extra
-            factors = [None] if m == "text" else sorted({self.state["scale"][m], *extra})
+        for m in overfit_modalities(stage, list(self.rows)):
+            factors = overfit_factors(stage, m, self.state["scale"].get(m))
             todo = [(v, f) for v in variants for f in factors]
             out[m] = {}
             with self.bar(f"{name} {m} ({stage['steps']} steps)", len(todo)) as bar:
@@ -439,7 +310,7 @@ class Explorer:
                     ov = {**v, "data.batch_size": 1, **({"scale": f} if f else {})}
                     row, n_tok = self.rows[m][0][0], None
                     if stage.get("crop_tokens"):
-                        target = self.crop_target(stage, m, extra)
+                        target = self.crop_target(stage, m, [x for x in factors if x])
                         row, n_tok = crop_row(row, m, f, target, self.tokenizer())
                         ov["mix.crop_tokens"] = target
                     one = ([row], [row])
@@ -464,12 +335,21 @@ class Explorer:
             raise Stop
         return out
 
+    def snapshot(self, stage: dict) -> None:
+        """Record the plan and stage actually used (seeds, codecs, steps) next to the results."""
+        path = RESULTS / "plans" / f"{stage['name']}.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(
+            json.dumps({"plan": {k: v for k, v in self.plan.items() if k != "stages"}, "stage": stage}, indent=1)
+        )
+
     def run(self, only: str | None) -> None:
         RESULTS.mkdir(parents=True, exist_ok=True)
         for stage in self.plan["stages"]:
             if (only and stage["name"] != only) or (not only and stage["name"] in self.state["done"]):
                 continue
             log(f"=== stage {stage['name']} ({stage['mode']}) ===")
+            self.snapshot(stage)
             if stage["mode"] == "overfit":
                 self.run_overfit(stage)
             else:
