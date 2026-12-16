@@ -208,3 +208,14 @@ def test_patch_mode_has_no_shared_mixer():
     """Only conv mode has the shared pre-mixer drawn in the figure."""
     assert hasattr(PyramidalCodec(8, stride=3, num_scales=2, mode="conv"), "pre_mixer")
     assert not hasattr(PyramidalCodec(8, stride=3, num_scales=2, mode="patch"), "pre_mixer")
+
+
+def test_arxiv_abstract_is_the_one_derived_from_the_paper_abstract():
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).parents[1] / "scripts"))
+    import paper_abstract as pa
+
+    expected = f"{pa.abstract_text((_PAPER / 'kairos_paper.tex').read_text())} {pa.LINKS}\n"
+    assert (_PAPER / "arxiv_abstract.md").read_text() == expected
+    assert "\\textbf" not in expected and "2--8M" in expected

@@ -79,3 +79,5 @@ Part `scale_equal` (`make overfit PART=scale_equal`) repeats the scale grid with
 `make heatmaps` redraws the heatmap of the one-example grids of the paper (`docs/paper/fig_overfit_heatmap.pdf`) from the saved results.
 
 `make overfit-report` regenerates `docs/paper/tables/overfit_speed.tex` and `results/overfit/convergence_scale_equal.json` from the saved curves; each stage records the plan it ran with in `results/overfit/plans/`. The text-ablation results (`results/convergence_*.jsonl`) are not part of this snapshot, so the tests that compare them with the paper need them restored.
+
+`scripts/paper_abstract.py` writes `docs/paper/arxiv_abstract.md` from the LaTeX abstract; `tests/test_paper.py` fails if the two differ.

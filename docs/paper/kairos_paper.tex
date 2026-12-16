@@ -47,7 +47,7 @@
 
 \author{Fabien Furfaro\thanks{Code and configurations:
 \url{https://github.com/fabienfrfr/Kairos}}}
-\date{November 2026}
+\date{December 2026 (version 2)}
 
 \usepackage{titling}
 \setlength{\droptitle}{-1.2cm}
@@ -69,8 +69,8 @@ audio, video, lidar and control streams; this report asks whether the combinatio
 at all before asking whether it is useful.
 \textbf{Methods:} We give code-derived algorithms for each component, including a
 cross-session recurrent-state memory gate, then run convergence sanity checks: overfitting
-a single 440-byte sentence at 1--15M parameters, text only, with three seeds for codec and
-attention choices, four seeds for the training objective and the training algorithm, and single-run sweeps for seven further factors.
+a single 440-byte sentence at 2--8M parameters, text only, with three seeds for codec and
+attention choices, four seeds for the training objective and the training algorithm, and single-run sweeps for seven further factors. We then train the model of the pretraining configuration (3.8M parameters) on real rows: one example per modality, memorized at each tokenizer scale factor, and a small mixed-modality pilot.
 \textbf{Results:} The two attention variants tested at 3\,000 steps (LiZAttention2 and
 window attention alone) reach a minimum loss near $10^{-3}$. After 600 steps, the mean
 minimum loss ranges from 0.017 (patch codec) to 0.273 (depthwise convolutional codec) with
@@ -78,10 +78,10 @@ the same codec ranking on every seed (five seeds, three for the two largest code
 hybrid attention is not separable from window attention alone ($0.273\pm0.309$ against
 $0.336\pm0.177$). An apparent advantage of shared over separate attention projections, seen in
 unseeded single runs, closes with more steps or more diverse data, reverses when the projections are
-frozen, and does not replicate across five seeded runs.
+frozen, and does not replicate across five seeded runs. Trained on one real example per modality, the full example is memorized at the adjusted scale factors only for video; cropped to the same number of tokens at every factor, all factors of image, video, lidar and control reach a cross-entropy of $0.33$ or less in 300 steps, so the differences between factors at full length mostly reflect the length of the example. Audio at factor 32, the audio factor of the pilot configuration, is not memorized on two crops (one seed).
 \textbf{Conclusions:} These checks suggest that the implementation optimizes; they say
 nothing about generalization, multimodal training or comparison with existing models, which
-a planned pretraining run is meant to address. A 30-step start and 400-step learning curves on real multimodal rows show that the pipeline trains on every modality, that one example spans three to five context windows at the default settings, and that text and lidar are fitted while image, video and control are not yet; neither memorization nor generalization of content is demonstrated. The Discussion sizes a 200M-total/25M-active
+a planned pretraining run is meant to address. A 30-step start and 400-step learning curves on real multimodal rows show that the pipeline trains on every modality, that one example spans three to five context windows at the default settings, and that text and lidar are fitted in the mixed pilot while image, video and control are not yet, although each of them can be memorized alone from a short example; generalization of content is not demonstrated. The Discussion sizes a 200M-total/25M-active
 target analytically; none of its throughput figures is measured.
 \end{abstract}
 
@@ -131,7 +131,7 @@ string to near zero, and which design choices change how fast?
 
 \textbf{In this paper}, we specify the Kairos architecture from its implementation
 (Figure~\ref{fig:architecture_overview}) and report convergence sanity checks at
-1--15M parameters. These checks are necessary and not sufficient: they do not measure
+2--8M parameters and, on real rows, one-example memorization tests of every modality and scale factor and a small pilot. These checks are necessary and not sufficient: they do not measure
 generalization. Held-out training and a comparison with Pythia-14M~\citep{biderman2023pythia}
 are planned and not reported (\S\ref{sec:future}).
 
@@ -210,7 +210,7 @@ here as published (\S\ref{sec:attnres}).
 closest to the uniform-replacement transition of D3PM~\citep{austin2021d3pm}:
 corrupted positions are filled with tokens drawn uniformly from the
 vocabulary, and the model is not told which positions were corrupted, unlike
-the absorbing mask state of MDLM~\citep{sahoo2024mdlm}. The loss is weighted
+the absorbing mask state of MDLM~\citep{sahoo2024mdlm} (the trainer also has an absorbing variant with an explicit \texttt{<MASK>} token, used only in \S\ref{sec:overfitmm}). The loss is weighted
 by $1/p$ in the manner of MDLM, with a clip, and trained with
 self-conditioning~\citep{chen2022analogbits} and a three-stage curriculum
 (\S\ref{sec:objective}).
@@ -475,14 +475,14 @@ Given a clean byte sequence $x_0$, each row draws a rate
 $p\sim U(\epsilon,p_{\max})$ and a Bernoulli$(p)$ mask over non-prompt,
 non-padding positions. Masked positions are replaced by tokens drawn
 uniformly from the vocabulary (and random octet-family ids), giving $x_t$; no
-mask indicator is provided. The model predicts $x_0$ at the masked positions
+mask indicator is provided (the option \texttt{noise\_kind=mask} instead writes an explicit \texttt{<MASK>} token and sets the octet-family id of corrupted positions to $0$, the family of text and markers; \texttt{generate()} still samples as in the uniform case, so the option is used only in \S\ref{sec:overfitmm}). The model predicts $x_0$ at the masked positions
 with cross-entropy, weighted per token by $\min\!\big(c,\,1+\alpha(1/p-1)\big)$,
 a blend between plain cross-entropy ($\alpha=0$) and full $1/p$ weighting
 ($\alpha=1$) in the manner of MDLM~\citep{sahoo2024mdlm}, clipped at $c$ to
 bound the variance from rows with small $p$. With probability $0.5$ per batch,
 self-conditioning~\citep{chen2022analogbits} feeds a detached, no-gradient
 first prediction back in as an additive embedding, matching its use in
-\texttt{generate()}. The default is $\epsilon=10^{-3}$, $c=3$; an
+\texttt{generate()}. The library default is $\epsilon=10^{-3}$, $c=3$ (the ablation configurations and the \texttt{overfit} command use $c=10$); an
 octet-family cross-entropy term with weight $1$ is added when family ids are
 present.
 
@@ -522,7 +522,7 @@ The codebase is used at three scales that this report does not conflate
 \S\ref{sec:ablations} use the library defaults of
 \texttt{configs/ablations/baseline.yaml} (1 layer, dense feed-forward). The
 \textbf{notebook configuration} is the default of the project's notebook
-(\texttt{notebook/kairos\_pretraining.py}): a $\sim$14--15M-parameter network
+(\texttt{notebook/kairos\_pretraining.py}): a 3.82M-parameter network (measured)
 with a 7-expert top-1 MoE, used for pipeline sanity checks. The
 \textbf{target} is a 200M-total/25M-active design point used in
 \S\ref{sec:sizing} purely to size a future run; it has never been
@@ -546,8 +546,8 @@ AttnRes block size & 1 & 4 & -- \\
 Feed-forward & dense, $I=2048$ & 7 routed ($k=1$) $+$ 1 shared, $I=544$ & 32 routed ($k=4$) \\
 Backbone shared across scales & no & yes & -- \\
 Memory gate & off & on & -- \\
-$N_{\text{total}}$ & 1.98M & $\sim$14--15M & 200M \\
-$N_{\text{act}}$ & $N_{\text{total}}$ & $N_{\text{total}}-2.51$M (Eq.~\ref{eq:active}) & 25M \\
+$N_{\text{total}}$ & 1.98M & 3.82M (measured) & 200M \\
+$N_{\text{act}}$ & $N_{\text{total}}$ & 1.31M ($N_{\text{total}}-2.51$M, Eq.~\ref{eq:active}) & 25M \\
 Training data & 16 identical sentences, 600 steps & sanity checks & 30B tokens (budget) \\
 \bottomrule
 \end{tabular}
@@ -555,8 +555,8 @@ Training data & 16 identical sentences, 600 steps & sanity checks & 30B tokens (
 design point is specified only by its parameter and token budget. The notebook config's
 $2.51$M is derived from its configuration
 ($4\times7\times3\times64\times544=2.92$M routed-expert parameters, of which
-6/7 are inactive); the instantiated count has not been logged. The ablation
-networks are far smaller than the notebook config, so ablation findings are not
+6/7 are inactive); the instantiated model has $3{,}818{,}397$ parameters ($2{,}924{,}544$ routed-expert and $417{,}792$ shared-expert) and $1{,}311{,}645$ active ones. The ablation
+networks have one layer and no MoE, unlike the notebook config, so ablation findings are not
 statements about the notebook config.}
 \label{tab:configs}
 \end{table}
@@ -591,12 +591,12 @@ standard deviations ($n-1$).
 
 \section{Results}
 
-All results are convergence sanity checks (\S\ref{sec:protocol}) on the ablation networks of
+Except for \S\ref{sec:overfitmm} and \S\ref{sec:readiness}, all results are convergence sanity checks (\S\ref{sec:protocol}) on the ablation networks of
 Table~\ref{tab:configs}: the training data are the evaluation data, so they measure
 memorization speed, not generalization. \S\ref{sec:ablations} compares codecs and attention
 variants, \S\ref{sec:flowarms} compares training objectives (loss weight and corruption path), \S\ref{sec:optarms} compares optimizers and noise sampling,
 \S\ref{sec:qkv-sharing} reports a single-run effect that did not survive controls,
-and the last subsection covers the curriculum and the memory gate.
+and the next subsection covers the curriculum and the memory gate. \S\ref{sec:overfitmm} and \S\ref{sec:readiness} instead use the notebook configuration (3.82M parameters) on real rows, in the training regime of the pilot: one example per modality trained and evaluated on itself in \S\ref{sec:overfitmm}, held-out rows in \S\ref{sec:readiness}.
 
 \subsection{Convergence of the tiny-scale networks}
 \label{sec:ablations}
@@ -873,8 +873,8 @@ $9.752$. Twelve steps cannot separate the variants; we draw no conclusion.
 
 \subsection{Memorizing one example per modality}\label{sec:overfitmm}
 
-The overfitting protocol above was run on a single text sentence. The multimodal counterpart asks whether each modality, with its tokenizer and scale factor, can be memorized from a single example
-at all: one real row per modality, used both for training and for evaluation, 300 steps at batch 1 and learning rate $8\times10^{-3}$, plain cross-entropy at step 0 and at step 300 on that row
+A \emph{scale factor} is the downsampling the tokenizer applies before quantization (\S\ref{sec:tokenizer}); it is distinct from the scales of the codec pyramid. The overfitting protocol above was run on a single text sentence with the ablation networks, a mask rate capped at $0.3$ and no reweighting; here the notebook configuration (3.82M parameters) is trained in the regime of the pilot of \S\ref{sec:readiness}, without the curriculum: mask rate drawn in $(\epsilon,1]$, loss weighted by $1/p$ clipped at $c=3$, evaluation by plain cross-entropy over $p\sim U(0,1)$ with seeded masks. The multimodal counterpart asks whether each modality, with its tokenizer and scale factor, can be memorized from a single example
+at all: one real row per modality, used both for training and for evaluation, 300 steps at batch 1 and a peak learning rate of $8\times10^{-3}$ (5\% warmup, cosine decay to zero), plain cross-entropy at step 0 and at step 300 on that row
 (untrained value $\approx 5.67$). It was run for the two corruptions, replacement by a random byte (the training default) and an explicit \texttt{<MASK>} token (a mode added to the trainer),
 and, for the scale factors, with the \texttt{conv} codec at 8 channels per group (\nolinkurl{docs/experiments/results/overfit/}, \texttt{make overfit}).
 
@@ -919,7 +919,7 @@ These runs keep the full example at every factor, so they confound the factor wi
 At the adjusted factors only video is memorized, lidar nearly so, and text, image, audio and control end between $1.3$ and $2.2$ nats. In Table~\ref{tab:overfitscale}, within every modality the final value falls as the factor gets coarser
 (image $4.26 \to 0.01$, audio $3.83 \to 0.03$, control $4.06 \to 0.01$), which at first looks like a property of the factor. It is not: the full example is kept at every factor, so a finer factor means a longer sequence, with two consequences that the factor itself does not explain.
 First, there is more to store. Second, the windows of a long example are consecutive chunks of 1024 tokens and, at batch 1, a step trains on one of them, so an example spanning $k$ windows gives each about $1/k$ of the steps (image at factor 1: 4 windows; audio at 8 and 16: 2; lidar at 1 and 2: 3 and 2; control at 2 and 4: 3 and 2).
-Image at factor 2 (913 tokens, one window, $2.05$), audio at 32 and control at 8 and 16 fail within a single window, so the length matters beyond the window count.
+Image at factor 2 (786 modality tokens, 913 with the caption, one window, $2.05$), audio at 32 and control at 8 and 16 fail within a single window, so the length matters beyond the window count.
 
 \begin{table}[t]
 \centering
@@ -959,7 +959,7 @@ One seed, rate with 5\% warmup and cosine decay to zero over the 300 steps: the 
 
 
 \paragraph{At equal length every factor memorizes, with one exception.} In Table~\ref{tab:overfitequal} all factors of image, video, lidar and control reach a cross-entropy of $0.33$ or less, including the finest ones that stay at $4.26$ (image 1), $1.74$ (lidar 1) or $4.06$ (control 2) at full length. The
-non-convergence of control in the first grid, which stopped at factor 16, was therefore the length of the example and not a property of the modality. In audio, factors 8, 16 and 64 are memorized ($0.56$, $0.30$, $0.04$) and factor 32 is not ($2.25$). This is not a one-off: a second crop of the same signal, to 200 modality tokens instead of 257 (stage \texttt{audio\_crop}), gives $0.01$, $0.01$, $0.08$ at factors 8, 16 and 64 and again fails at factor 32 ($2.14$). With one seed and one example we cannot say whether this is a property of factor 32, of this signal or of the seed, and we did not run other seeds or examples; the reconstruction ratio of the held signal does not single out factor 32 ($0.4$, $0.2$, $0.1$ and $0.0$ dB at factors 8, 16, 32 and 64). The learning rate has a peak of $8\times10^{-3}$ (5\% warmup, then cosine decay to zero over the 300 steps), and the oscillations of several tenths of a nat seen in some curves limit what one seed can resolve.
+non-convergence of control in the first grid, which stopped at factor 16, was therefore the length of the example and not a property of the modality. In audio, factors 8, 16 and 64 are memorized ($0.56$, $0.30$, $0.04$) and factor 32 is not ($2.25$). This is not a one-off: a second crop of the same signal, to 200 modality tokens instead of 257 (stage \texttt{audio\_crop}), gives $0.01$, $0.01$, $0.08$ at factors 8, 16 and 64 and again fails at factor 32 ($2.14$). With one seed and one example we cannot say whether this is a property of factor 32, of this signal or of the seed, and we did not run other seeds or examples (factor 32 is the audio factor of \texttt{configs/pretrain\_real.yaml}, so this is a risk for the pilot configuration, not a conclusion about it); the reconstruction ratio of the held signal does not single out factor 32 ($0.4$, $0.2$, $0.1$ and $0.0$ dB at factors 8, 16, 32 and 64). The learning rate has a peak of $8\times10^{-3}$ (5\% warmup, then cosine decay to zero over the 300 steps), and the oscillations of several tenths of a nat seen in some curves limit what one seed can resolve.
 Table~\ref{tab:overfitspeed} gives the convergence speed read on the saved curves: steps to one half and one tenth of the starting value, whose resolution is 30 steps and which depend on the decay of the rate over a fixed horizon of 300 steps.
 
 \paragraph{What a coarse factor memorizes.} Memorizing the coarsest setting is not evidence that the model handles the modality better: it is the setting that keeps the least of it. On this audio example the reconstruction after downsampling and holding each value
@@ -1075,7 +1075,7 @@ for image, video and control. What has been learned is therefore the byte statis
 neither memorization nor generalization of content is demonstrated. The two runs differ only in their evaluation schedule, yet their final training
 cross-entropies differ for lidar ($2.88$ against $2.12$), audio and control while text, image and video agree within $0.02$:
 with a high learning rate the dynamics are sensitive to rounding, and single curves should be read with that spread in mind. Why image, video and
-control do not move, whether because of the resolution kept by the scale factors, the learning rate or the length of the run, is not determined here.
+control do not move, whether because of the resolution kept by the scale factors, the learning rate or the length of the run, is not determined here. The training sample is also much larger than the single examples of \S\ref{sec:overfitmm}: dozens of windows of 1\,024 tokens against a few hundred tokens per modality, which those runs needed tens to hundreds of steps to memorize; this is consistent with the absence of memorization in 400 steps, an interpretation we did not test.
 
 \paragraph{Scale factors by modality.} The scale factors of Table~\ref{tab:realtokens} were chosen so that an example fits a window, not by measuring
 learning. Table~\ref{tab:scalegrid} and Figure~\ref{fig:scalegrid} give a first, small grid for the three modalities that did not move in the mixed run: each
@@ -1117,7 +1117,7 @@ rows (untrained value $5.67$), and the first evaluated step at which half of the
 Trained alone, image and video fall on the training windows by $0.2$ to $1.1$ nats within 20 steps, more with coarser factors (fewer tokens to fit, a confound with length examined in Section~\ref{sec:overfitmm} and Figure~\ref{fig:overfitheat}), but on unseen rows
 the cross-entropy ends at the untrained value (image, factor 1: $5.66$) or above it for every factor (up to 6.45 for video): the model memorizes its eight rows and
 predicts other rows worse than an untrained model, so no factor tried makes image or video generalize in this budget. Control moves least (training 5.50, 5.49 and 5.37;
-unseen 5.57, 5.63 and 5.80), and its finest factor, 4, is the only one ending below the untrained value on unseen rows, by $0.12$: a weak hint that
+unseen 5.57, 5.63 and 5.80), and its finest factor, 4, is the only one ending below the untrained value on unseen rows, by $0.12$, a difference within the spread between runs (the grid keeps the full example at every factor, so it cannot show a preference; see \S\ref{sec:overfitmm}) and no more than a weak hint that
 control may need a finer factor than the current 8. The grid covers three modalities, three factors, 50 steps, one seed and a fixed learning rate; factors and rate were not
 crossed, audio, lidar and text were not included, and the curves have only six points.
 
@@ -1149,6 +1149,8 @@ learns transferable structure. Taken together, the observations suggest that:
         (\S\ref{sec:curriculum-control}), and the memory gate has no supporting result beyond twelve
         optimizer steps.
 \end{itemize}
+
+\paragraph{Findings on real data.} The notebook configuration can memorize a single example of every modality, provided it is short enough for 300 steps; at full length, finer scale factors look harder to memorize, but cropping each example to the same number of tokens removes most of that difference (\S\ref{sec:overfitmm}), so the grids of \S\ref{sec:readiness} measured the length of the example more than the factor. Audio at factor 32 is the exception, on two crops and one seed, and it is the audio factor of the pilot configuration. In the mixed pilot only text and lidar leave the untrained value, which these tests do not explain: the sample is much longer than a single example, and nothing here shows what limits the other modalities.
 
 \paragraph{Practical implications.} The ablation runs used a CPU. A memorization test of this
 kind can be repeated whenever a component changes, but the seed spread ($\pm0.001$ to
@@ -1211,7 +1213,7 @@ attends globally, on CPU, with the runs of Tables~\ref{tab:seeds}--\ref{tab:qkv-
 noisy per-step losses. Only Table~\ref{tab:seeds} and \S\ref{sec:qkv-sharing} carry multi-seed
 or multi-control statistics; the other sweeps are single-run. Parameter counts of the ablation
 rows in Table~\ref{tab:seeds} other than the baseline are carried over from earlier logs. The
-notebook config's active-parameter count has not been logged from an instantiated model. No dense baseline
+The one-example tests of \S\ref{sec:overfitmm} use one example per modality, one seed (two for Table~\ref{tab:overfitmm}), 300 steps and a single codec in the scale runs, and their cropped examples keep the start of the signal; the pilot of \S\ref{sec:readiness} is a few hundred steps on a small sample. No dense baseline
 is compared, so nothing here supports a claim of superiority; the multimodal, curriculum and
 memory-gate components have no supporting result yet. The target sizing is analytical.
 
@@ -1236,17 +1238,27 @@ model trained on the same data would separate architecture from data, and a held
 that neither model has seen would avoid favoring Kairos; (iii) 3-seed, steps-to-threshold
 reruns of the single-run sweeps on diverse data; (iv) the curriculum control of \S\ref{sec:curriculum-control} repeated on held-out data and at larger scale; (v) a
 measured tokens/s against microbatch size for the 200M/25M and a 50M/25M variant, which tests
-Eq.~\ref{eq:tmin} directly.
+Eq.~\ref{eq:tmin} directly; (vi) the staged exploration of \texttt{make explore} (corruption, scale factors on held-out rows at equal length, rate and batch, mixture, capacity), with the two corruptions compared by a likelihood bound in bits per byte, which the cross-entropy used here does not provide, a fixed evaluation noise, paired seeds, and the contribution of one modality to the loss of another.
 
 \section{Conclusion}
 
-Kairos poses a design question at 1--15M parameters: whether a hybrid bidirectional
+Kairos poses a design question at 2--8M parameters: whether a hybrid bidirectional
 DeltaNet/window-attention, MoE, denoising architecture over a byte-level space optimizes at
-all. Memorization tests answer yes at this scale. The clearest architectural effect in the first runs, a
+all. Memorization tests answer yes at this scale. On real rows, each modality is memorized from a single example when it is short enough, and once the length is held equal the scale factors of the tokenizer matter much less than the length of the example. The clearest architectural effect in the first runs, a
 shared-projection advantage, closed with more steps or data and did not replicate across five seeded runs,
 which is why we recommend seeded runs, steps-to-threshold and control runs before reading a tiny-scale comparison. Generalization,
 multimodal training and comparison with existing models are the objectives of the run described
 in \S\ref{sec:future}; the 200M/25M design point of \S\ref{sec:sizing} is a sizing exercise only.
+
+\section*{Changes in version 2}
+
+\begin{itemize}
+  \item a new subsection (\S\ref{sec:overfitmm}) tests the memorization of one example per modality and scale factor, at full length and cropped to equal length, with a convergence-speed table and a heatmap;
+  \item the notebook configuration has $3.82$M parameters ($1.31$M active), measured on the instantiated model, instead of the $\sim$14--15M of version 1, an estimate that had not been checked; the range stated for the networks becomes 2--8M;
+  \item the corruption section documents the \texttt{<MASK>} option and the two values of the reweighting clip ($c=3$ in the library, $c=10$ in the ablation configurations);
+  \item the interpretation of the scale grid is qualified: it keeps the full example at every factor and confounds the factor with the length of the example;
+  \item the abstract, summary, limitations and future work follow these changes.
+\end{itemize}
 
 \section*{Code and reproducibility}
 
@@ -1255,7 +1267,7 @@ are in \texttt{configs/ablations/}; a run is
 \texttt{kairos overfit configs/ablations/<name>.yaml --steps 600 --mask-p-max 0.3
 --no-mask-reweight --seed <0|1|2>}. The sizing numbers of \S\ref{sec:sizing} come from
 \texttt{scripts/roofline.py}, checked by \texttt{tests/test\_roofline.py} and
-\texttt{tests/test\_paper.py}. The pretraining notebook (marimo) is
+\texttt{tests/test\_paper.py}. The one-example tests, their heatmap and speed table, and the staged exploration are \texttt{make overfit}, \texttt{make heatmaps}, \texttt{make overfit-report} and \texttt{make explore}; the plan each stage ran with is in \nolinkurl{docs/experiments/results/overfit/plans/}. The pretraining notebook (marimo) is
 \texttt{notebook/kairos\_pretraining.py}.
 
 \bibliographystyle{plainnat}
