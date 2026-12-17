@@ -31,7 +31,8 @@ the config to use another `owner/repo@branch`). To train from the Hub or from lo
 | Plain CE per modality of a checkpoint | `make eval-checkpoint CKPT=checkpoints/kairos-multimodal/real_01/checkpoints/last.pt` |
 | Curves | `tensorboard --logdir checkpoints` |
 | Per-modality learning curves on a small real subset (memorization set vs unseen rows) | `python scripts/learning_curves.py run --steps 400 --rows 8 --eval-every 25 --work /tmp/learning_curves` (about 40 min on one CPU core; rerun the same command after a time limit to resume) |
-| Plot them | `python scripts/learning_curves.py plot --data docs/experiments/results/learning_curves_real.json --replicate docs/experiments/results/learning_curves_real_replicate.json --out docs/paper/fig_learning_curves.pdf` |
+| Plot them | `bash scripts/run_curve_seeds.sh` (seeds 0-2, rerun until "all seeds done"), then `learning_curves.plot_seeds` |
+| Short start, 3 rates x 2 seeds | `bash scripts/run_lr_seeds.sh` |
 | Weights of a finished run | `checkpoints/kairos-multimodal/<name>/checkpoints/best.pt` |
 
 `ARGS` accepts any `kairos pretrain` option; `--set section.key=value` overrides a config value (JSON values accepted). Outputs go to
@@ -44,7 +45,7 @@ the config to use another `owner/repo@branch`). To train from the Hub or from lo
 | `hf_data.text_pct`, `text_shuffle` | 1, true | a random 1% of the text (about 6 400 rows) next to all 6 336 multimodal rows; about 13 000 windows |
 | `hf_data.eval_pct` | 1.0 | a percentage: about 127 held-out rows (the library default 0.001 gives a single example) |
 | `data.max_len`, `stride`, `pack` | 1024, 3, true | as `pretrain.yaml` |
-| `data.modality_scale_factors` | image 2, video 4, lidar 4, audio 32, control 8 | one example fits one window (`pretraining_readiness.md`) |
+| `data.modality_scale_factors` | image 2, video 4, lidar 4, audio 16, control 8 | one example fits one window (`pretraining_readiness.md`) |
 | `data.batch_size` | 16 | raise to what `make gpu-bench` allows |
 | `train.lr` | 8e-3 | best of 3e-3 / 8e-3 on the real-data start; 3e-4 (the old default) was the slowest on synthetic rows |
 | `train.warmup_frac` | 0.05 | precaution for a high rate; not tested at this scale |
@@ -82,8 +83,8 @@ the config to use another `owner/repo@branch`). To train from the Hub or from lo
 | | rows | tokens | share of tokens |
 |---|---:|---:|---:|
 | text (`keep-it-simple`) | 640,646 | 898,413,041 | 99.4% |
-| multimodal (`keep-it-simple-multimodal`, real scale factors) | 6,336 | 5,374,252 | 0.6% |
-| total | 646,982 | 903,787,293 | about 882,605 windows of 1024 |
+| multimodal (`keep-it-simple-multimodal`, real scale factors) | 6,336 | 5,509,252 | 0.6% |
+| total | 646,982 | 903,922,293 | about 882,737 windows of 1024 |
 
 Text by source (bytes): cosmopedia 58.7% (100,000 rows of about 5 KB), simple-english 35.4%, opus_books en-fr 3.4%, vikidia-fr 2.6%.
 Multimodal tokens: image 79%, control 13.5%, audio 2.8%, lidar 2.4%, video 2.2%.
@@ -96,8 +97,8 @@ Multimodal tokens: image 79%, control 13.5%, audio 2.8%, lidar 2.4%, video 2.2%.
 | 30-step start (paper table) | 10 rows | 10 rows per modality (image 0.22%, audio 3.7%, video 4.0%, lidar 4.6%, control 0.91%) | 40 windows, 30 steps | **CPU** |
 
 Every run I made was on one CPU core, none on a GPU. Tokens seen: the 30-step start saw 122,880 tokens, 0.014% of one epoch over everything; the 400-step run saw 1,638,400 tokens, 0.18% of one epoch.
-One epoch over 100% is about 882,605 windows: 55,163 steps at batch 16, 27,582 at batch 32, 13,791 at batch 64. On this CPU a step of batch 4 takes about 4.1 s (about 1 000 tokens per second),
-which would be about 10 days for one epoch; the GPU throughput is what `make gpu-bench` measures, and the duration is `903,787,293 / tokens per second`.
+One epoch over 100% is about 882,737 windows: 55,163 steps at batch 16, 27,582 at batch 32, 13,791 at batch 64. On this CPU a step of batch 4 takes about 4.1 s (about 1 000 tokens per second),
+which would be about 10 days for one epoch; the GPU throughput is what `make gpu-bench` measures, and the duration is `903,922,293 / tokens per second`.
 
 **Why the small runs were made.** They are a pilot before an expensive run, to decide whether to continue. They check that the pipeline trains on every modality without
 non-finite batches, how many context windows one example needs, which learning rate and scale factors to start from, and whether each modality's plain CE moves
@@ -108,39 +109,15 @@ below the untrained 5.67. What they found: the pipeline works; text and lidar le
 (`pretrain_real.yaml`), the held-out plain CE of image, video and control goes below 5.67 by a clear margin (for example 0.1 nat) in `make eval-checkpoint`; if not, change the scale
 factors, the learning rate or the mixture first. (3) `make gpu-bench` shows the full epoch fits the budget.
 
-**The mixture at 100% of the text.** The multimodal rows are 0.6% of the tokens, each seen once among about 882,605 windows. Upsampling them with `hf_data.multimodal_repeat: k` (tested only for
+**The mixture at 100% of the text.** The multimodal rows are 0.6% of the tokens, each seen once among about 882,737 windows. Upsampling them with `hf_data.multimodal_repeat: k` (tested only for
 correctness) gives, for k = 20, about 10.7% multimodal tokens (1,005,898,081 in total). Memory for tokenizing 898 M bytes was not measured; the speed is about 1 MB/s on one core (about 15 minutes).
 
-## Scale factors by modality (grid, CPU sandbox)
+## Scale-factor grid and pilot (section 5.7)
 
-`python scripts/modality_scale_grid.py run` (about 12 minutes on one core; rerun to resume), then `table` and `plot` (figure `docs/paper/fig_scale_grid.pdf`). Each modality is
-trained alone for 50 steps (batch 2, lr 8e-3, 8 real rows, 8 others as unseen rows) at three factors. Results (`docs/experiments/results/scale_grid/`, `scale_grid_summary.json`):
+`python scripts/modality_scale_grid.py run` (several hours on one core; rerun to resume), then `table` and `plot`. All factors of
+`configs/explore.yaml`, 50 steps, one seed, equal-length crops; the plan is saved in `docs/experiments/results/scale_grid/plans/`.
+The gain is a unigram floor minus the unseen-row CE; at step 50 it is negative everywhere.
 
-| Modality | Factor | Tokens/row | Train CE start -> end | Unseen CE start -> end | Steps to half the train drop |
-|---|---:|---:|---|---|---:|
-| image_caption | 1 | 3293 | 5.68 -> 5.47 | 5.68 -> 5.66 | 10 |
-| image_caption | 2 | 973 | 5.68 -> 5.32 | 5.68 -> 5.72 | 10 |
-| image_caption | 4 | 389 | 5.69 -> 5.12 | 5.68 -> 5.95 | 20 |
-| video_caption | 2 | 1364 | 5.66 -> 4.85 | 5.66 -> 6.45 | 10 |
-| video_caption | 4 | 476 | 5.65 -> 4.94 | 5.65 -> 6.31 | 10 |
-| video_caption | 8 | 248 | 5.63 -> 4.57 | 5.66 -> 6.23 | 20 |
-| control | 4 | 1171 | 5.69 -> 5.50 | 5.69 -> 5.57 | 20 |
-| control | 8 | 659 | 5.70 -> 5.49 | 5.69 -> 5.63 | 20 |
-| control | 16 | 403 | 5.69 -> 5.37 | 5.69 -> 5.80 | 20 |
-
-- Trained alone, image and video fall on the training windows (by 0.2 to 1.1 nats within 20 steps), more with coarser factors, but end at the untrained 5.67 (image, factor 1: 5.66) or above it on unseen rows: memorization of the 8 rows, no
-  generalization, whatever the factor. Control moves least; its finest factor (4) is the only one below 5.67 on unseen rows (by 0.12).
-- The CE per token is not comparable across factors (the number of tokens and the resolution kept change): the table says whether a modality learns, not which factor is best.
-- Not done: audio, lidar and text; factors crossed with the learning rate; more than 50 steps; seeds. To extend it, edit `GRID` and `--steps` in `scripts/modality_scale_grid.py`; on a GPU this
-  takes minutes. The current factors in `pretrain_real.yaml` are unchanged: the evidence is too weak to change them.
-
-## Learning curves (CPU sandbox, 400 steps)
-
-`scripts/learning_curves.py` trains the model of `pretrain_real.yaml` on 34 windows made from 8 real rows per modality and, every 25 steps, measures
-the plain CE per modality on those windows and on the next 8 rows of each modality (never trained on). Result (`docs/paper/fig_learning_curves.pdf`,
-`docs/experiments/results/learning_curves_real.json`): text and lidar fall and plateau (3.54 and 2.88 on the training windows), audio settles near 5.0,
-image, video and control stay near or above the untrained 5.67, and the training and unseen curves are close (4.48 against 4.31 overall): the model has
-learned the byte statistics of each modality, not the content of particular rows. A second run with another evaluation schedule differs by up to 0.76 nats
-on lidar (`learning_curves_real_replicate.json`), so one curve is a single draw. The loop is deterministic step by step and resumable: the state
-(`state.pt`, the cached rows `rows.pkl`) lives in `--work`; to continue an interrupted run, rerun the same command with the same `--work`. To train
-longer, start a new run with a larger `--steps` (the learning-rate schedule is fixed by `--steps` when a run starts).
+The pilot now uses audio factor 16 (a trial choice): one audio example slightly exceeds a window. Learning curves over three seeds
+(400 steps): on unseen rows only image ends below its unigram floor. Short start: a higher rate lowers the overall CE but not that
+of video or control. No learning rate or scale factor is validated.

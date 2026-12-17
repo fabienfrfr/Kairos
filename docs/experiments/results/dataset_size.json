@@ -23,7 +23,7 @@
  },
  "multimodal": {
   "rows": 6336,
-  "tokens": 5374252,
+  "tokens": 5509252,
   "by_modality": {
    "image_caption": {
     "rows": 4500,
@@ -31,7 +31,7 @@
    },
    "audio_caption": {
     "rows": 270,
-    "tokens": 149010
+    "tokens": 284010
    },
    "video_caption": {
     "rows": 250,
@@ -50,10 +50,10 @@
    "image_caption": 2,
    "video_caption": 4,
    "lidar": 4,
-   "audio_caption": 32,
+   "audio_caption": 16,
    "control": 8
   }
  },
- "total_tokens": 903787293,
- "windows_of_1024": 882605
+ "total_tokens": 903922293,
+ "windows_of_1024": 882737
 }

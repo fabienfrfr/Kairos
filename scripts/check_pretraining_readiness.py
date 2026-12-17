@@ -161,7 +161,7 @@ def load_rows(args) -> tuple[list, list]:
 DEFAULT_SCALE_FACTORS = {"image_caption": 2, "video_caption": 4, "lidar": 4, "audio_caption": 16, "control": 32}
 
 # chosen on the real rows (control clips are 1024 samples, audio 1 s at 8 kHz): one example fits a 1024-token window
-REAL_SCALE_FACTORS = {"image_caption": 2, "video_caption": 4, "lidar": 4, "audio_caption": 32, "control": 8}
+REAL_SCALE_FACTORS = {"image_caption": 2, "video_caption": 4, "lidar": 4, "audio_caption": 16, "control": 8}
 
 
 def build_pipeline_from_config(
@@ -260,8 +260,11 @@ def run_train(args) -> dict:
         False if args.no_compile else None,
         args.config,
     )
+    seed = getattr(args, "seed", 0)
+    torch.manual_seed(seed)
     pipe.build()
     summary = {
+        "seed": seed,
         "source": args.source,
         "device": device_info(pipe),
         "params": parameter_counts(pipe.model),
@@ -273,6 +276,8 @@ def run_train(args) -> dict:
         "train": plain_ce_by_modality(pipe, pipe.loader),
         "heldout": plain_ce_by_modality(pipe, pipe.eval_loader),
     }
+    # the trainer and the evaluation reseed the global RNG, so the run seed is set again here
+    torch.manual_seed(seed)
     start = time.time()
     rows = pipe.train(resume=True)
     summary["train_seconds_this_call"] = time.time() - start
@@ -437,6 +442,7 @@ def main() -> None:
     parser.add_argument("--max-len", type=int, default=1024)
     parser.add_argument("--batch-size", type=int, default=4)
     parser.add_argument("--lr", type=float, default=None, help="override train.lr of configs/pretrain.yaml")
+    parser.add_argument("--seed", type=int, default=0, help="train: model init, step order and masks")
     parser.add_argument("--run-dir", default="/tmp/readiness")
     parser.add_argument("--out", default=None, help="write the train summary as JSON")
     parser.add_argument("--scale-factors", default=None, help='JSON, e.g. {"image_caption": 2}')

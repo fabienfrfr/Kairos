@@ -47,7 +47,7 @@
 
 \author{Fabien Furfaro\thanks{Code and configurations:
 \url{https://github.com/fabienfrfr/Kairos}}}
-\date{December 2026 (version 2)}
+\date{today}
 
 \usepackage{titling}
 \setlength{\droptitle}{-1.2cm}
@@ -78,10 +78,10 @@ the same codec ranking on every seed (five seeds, three for the two largest code
 hybrid attention is not separable from window attention alone ($0.273\pm0.309$ against
 $0.336\pm0.177$). An apparent advantage of shared over separate attention projections, seen in
 unseeded single runs, closes with more steps or more diverse data, reverses when the projections are
-frozen, and does not replicate across five seeded runs. Trained on one real example per modality, the full example is memorized at the adjusted scale factors only for video; cropped to the same number of tokens at every factor, all factors of image, video, lidar and control reach a cross-entropy of $0.33$ or less in 300 steps, so the differences between factors at full length mostly reflect the length of the example. Audio at factor 32, the audio factor of the pilot configuration, is not memorized on two crops (one seed).
+frozen, and does not replicate across five seeded runs. Trained on one real example per modality, the full example is memorized at the adjusted scale factors only for video; cropped to the same number of tokens at every factor, all factors of image, video, lidar and control reach a cross-entropy of $0.33$ or less in 300 steps, so the differences between factors at full length mostly reflect the length of the example. Audio at factor 32, the audio factor of an earlier pilot configuration, is not memorized on two crops (one seed).
 \textbf{Conclusions:} These checks suggest that the implementation optimizes; they say
 nothing about generalization, multimodal training or comparison with existing models, which
-a planned pretraining run is meant to address. A 30-step start and 400-step learning curves on real multimodal rows show that the pipeline trains on every modality, that one example spans three to five context windows at the default settings, and that text and lidar are fitted in the mixed pilot while image, video and control are not yet, although each of them can be memorized alone from a short example; generalization of content is not demonstrated. The Discussion sizes a 200M-total/25M-active
+a planned pretraining run is meant to address. A 30-step start and 400-step learning curves (three seeds) on real multimodal rows show that the cross-entropy falls on every modality over 400 steps, but on unseen rows only image ends below a unigram predictor; in a 50-step equal-length grid no modality and scale factor does at the last step. generalization of content is not demonstrated. The Discussion sizes a 200M-total/25M-active
 target analytically; none of its throughput figures is measured.
 \end{abstract}
 
@@ -959,7 +959,7 @@ One seed, rate with 5\% warmup and cosine decay to zero over the 300 steps: the 
 
 
 \paragraph{At equal length every factor memorizes, with one exception.} In Table~\ref{tab:overfitequal} all factors of image, video, lidar and control reach a cross-entropy of $0.33$ or less, including the finest ones that stay at $4.26$ (image 1), $1.74$ (lidar 1) or $4.06$ (control 2) at full length. The
-non-convergence of control in the first grid, which stopped at factor 16, was therefore the length of the example and not a property of the modality. In audio, factors 8, 16 and 64 are memorized ($0.56$, $0.30$, $0.04$) and factor 32 is not ($2.25$). This is not a one-off: a second crop of the same signal, to 200 modality tokens instead of 257 (stage \texttt{audio\_crop}), gives $0.01$, $0.01$, $0.08$ at factors 8, 16 and 64 and again fails at factor 32 ($2.14$). With one seed and one example we cannot say whether this is a property of factor 32, of this signal or of the seed, and we did not run other seeds or examples (factor 32 is the audio factor of \texttt{configs/pretrain\_real.yaml}, so this is a risk for the pilot configuration, not a conclusion about it); the reconstruction ratio of the held signal does not single out factor 32 ($0.4$, $0.2$, $0.1$ and $0.0$ dB at factors 8, 16, 32 and 64). The learning rate has a peak of $8\times10^{-3}$ (5\% warmup, then cosine decay to zero over the 300 steps), and the oscillations of several tenths of a nat seen in some curves limit what one seed can resolve.
+non-convergence of control in the first grid, which stopped at factor 16, was therefore the length of the example and not a property of the modality. In audio, factors 8, 16 and 64 are memorized ($0.56$, $0.30$, $0.04$) and factor 32 is not ($2.25$). This is not a one-off: a second crop of the same signal, to 200 modality tokens instead of 257 (stage \texttt{audio\_crop}), gives $0.01$, $0.01$, $0.08$ at factors 8, 16 and 64 and again fails at factor 32 ($2.14$). With one seed and one example we cannot say whether this is a property of factor 32, of this signal or of the seed, and we did not run other seeds or examples (factor 32 was the audio factor of \texttt{configs/pretrain\_real.yaml}; the pilot of Section~\ref{sec:readiness} now uses 16, a trial choice rather than a validated one, since at full length factor 16 did no better than 32 on this one example); the reconstruction ratio of the held signal does not single out factor 32 ($0.4$, $0.2$, $0.1$ and $0.0$ dB at factors 8, 16, 32 and 64). The learning rate has a peak of $8\times10^{-3}$ (5\% warmup, then cosine decay to zero over the 300 steps), and the oscillations of several tenths of a nat seen in some curves limit what one seed can resolve.
 Table~\ref{tab:overfitspeed} gives the convergence speed read on the saved curves: steps to one half and one tenth of the starting value, whose resolution is 30 steps and which depend on the decay of the rate over a fixed horizon of 300 steps.
 
 \paragraph{What a coarse factor memorizes.} Memorizing the coarsest setting is not evidence that the model handles the modality better: it is the setting that keeps the least of it. On this audio example the reconstruction after downsampling and holding each value
@@ -993,141 +993,151 @@ Modality & Rows & Default scale factors & Adjusted scale factors \\
 \midrule
 Text & --- & 1\,310 (1.9) & 1\,310 (1.9) \\
 Image + caption & 4\,500 & 3\,256 (4.0) & 936 (1.2) \\
-Audio + caption & 270 & 4\,051 (4.0) & 551 (1.0) \\
+Audio + caption & 270 & 4\,051 (4.0) & 1\,052 (2.0) \\
 Video + caption & 250 & 4\,863 (5.0) & 471 (1.0) \\
 Lidar & 216 & 2\,412 (3.0) & 605 (1.0) \\
 Control & 1\,100 & 1\,171 (2.0) & 659 (1.0) \\
 \bottomrule
 \end{tabular}
 \caption{Tokens per example (windows of 1\,024 tokens per example in parentheses) on 200 real rows per modality, at the default
-tokenizer scale factors and at the adjusted ones (image 2, video 4, lidar 4, audio 32, control 8;
+tokenizer scale factors and at the adjusted ones (image 2, video 4, lidar 4, audio 16, control 8;
 \nolinkurl{docs/experiments/results/pretraining_real_tokens_*.json}).}
 \label{tab:realtokens}
 \end{table}
 
 At the default factors one image, clip, scan or sound is cut into three to five windows that do not see each other, so the
-adjusted factors, which trade resolution for context, are needed to give a whole example to the model.
+adjusted factors, which trade resolution for context, are needed to give a whole example to the model. Audio at factor 16 is the exception: an example slightly exceeds one window (the eight training rows of the pilot have 1\,030 to 1\,065 tokens against 1\,023 usable), so it is split.
 
-\paragraph{Start of training.} Table~\ref{tab:realstart} reports 30 optimizer steps (batch 4, the three curriculum stages of 10
-steps, about 230\,s on one core) on 10 rows per modality, with the plain cross-entropy measured on the datasets' own evaluation
-rows. No batch was non-finite, a checkpoint reloaded exactly and generation ran. The cross-entropy falls from the
-initial value $\ln 290\approx5.67$ for text, lidar and audio. On the held-out rows image and video end above it at both learning
-rates (image $5.68$ and $5.82$, video $5.91$ and $6.00$ at $3\times10^{-3}$ and $8\times10^{-3}$) and control, which has no held-out
-rows in this sample, ends above it on the training windows; on the 40 training windows image and video change little. With 30
-steps this says only that the model first fits the byte distribution of text, not whether the other modalities are learnable. Of the two rates, $8\times10^{-3}$ lowers the held-out cross-entropy more.
+\paragraph{Start of training.} Table~\ref{tab:realstart} reports short runs (30 steps requested, 33 done with the three curriculum
+stages; batch 4; 10 rows per modality; 45 training windows) at three learning rates and two seeds. The seed sets the model
+initialization, the step order and the masks (in earlier runs it did not change the initialization). No held-out control row exists in
+this sample. The held-out cross-entropy falls as the rate rises, mostly through text, lidar and audio; on held-out rows video is worse
+at $8\times10^{-3}$ ($5.94$) than at $10^{-3}$ ($5.72$), and the control cross-entropy on training windows rises above $\ln 290$.
+The overall mean therefore does not validate $8\times10^{-3}$.
 
 \begin{table}[t]
 \centering
 \small
+\setlength{\tabcolsep}{4pt}
 \begin{tabular}{lrrrrrrr}
 \toprule
  & Held-out CE & \multicolumn{6}{c}{Training CE after, by modality} \\
-lr & before $\to$ after & text & image & video & audio & lidar & control \\
+lr & mean (gap) & text & image & video & audio & lidar & control \\
 \midrule
-0.003 & 5.683 $\to$ 4.759 & 4.20 & 5.55 & 5.48 & 5.03 & 4.40 & 5.98 \\
-0.008 & 5.683 $\to$ 4.483 & 3.83 & 5.72 & 5.48 & 4.85 & 3.36 & 6.18 \\
+0.001 & 5.17 (0.05) & 4.87 & 5.54 & 5.49 & 5.25 & 4.97 & 5.74 \\
+0.003 & 4.72 (0.02) & 4.14 & 5.51 & 5.39 & 4.91 & 4.33 & 6.00 \\
+0.008 & 4.49 (0.05) & 3.80 & 5.58 & 5.39 & 4.69 & 3.49 & 6.28 \\
 \bottomrule
 \end{tabular}
-\caption{Plain cross-entropy after 30 steps on real rows (initial value about $5.67$), overall on held-out rows and per
-modality on training windows (\nolinkurl{docs/experiments/results/pretraining_real_lr*.json}).}
+\caption{Plain cross-entropy after the short start on real rows (untrained value about $5.67$): means over two seeds, and the gap
+between seeds for the held-out value (\nolinkurl{docs/experiments/results/lr_seeds/}).}
 \label{tab:realstart}
 \end{table}
 
-\paragraph{Learning curves.} Figure~\ref{fig:curves} follows 400 optimizer steps of the same model (3.8M parameters, batch 4,
-learning rate $8\times10^{-3}$ with a 5\% warmup and a cosine decay, about 40 minutes on one core). The training set is 34 windows of
-1\,024 tokens built from 8 real rows of every modality, seen about 47 times; the unseen rows are the next 8 rows of each modality,
-never trained on. Every 25 steps the plain cross-entropy is measured per modality on both sets with fixed masks, so the curves are
-comparable across steps (the training loss itself changes definition with the noise level).
+\paragraph{Learning curves.} Figure~\ref{fig:curves} follows 400 steps of the same model (batch 4, peak rate $8\times10^{-3}$, 5\%
+warmup, cosine decay) on 37 windows built from 8 real rows per modality, with 8 other rows of each modality as unseen rows, for
+seeds 0, 1 and 2. The dash-dotted unigram floor is the cross-entropy on unseen tokens of a smoothed byte histogram fitted on the
+training tokens of the modality.
 
 \begin{figure}[t]
     \centering
-    \includegraphics[width=\linewidth]{fig_learning_curves.pdf}
-    \caption{Plain cross-entropy per modality over 400 steps on real rows: all modalities (left), training windows (middle) and unseen
-    rows (right); dotted line: $\ln 290$, the value of an untrained model. Dashed light curves in the middle panel: a second run with the same
-    seed, data and initialization but another evaluation schedule
-    (\nolinkurl{docs/experiments/results/learning_curves_real*.json}).}
+    \includegraphics[width=\linewidth]{fig_learning_curves_seeds.pdf}
+    \caption{Plain cross-entropy over 400 steps: mean (line) and range (band) over three seeds, on training windows and unseen rows.
+    Dashed: the earlier single run with audio at factor 32, another windowing and another initialization, shown as a reference and not
+    as a control. Dotted: $\ln 290$; dash-dotted: unigram floor.}
     \label{fig:curves}
 \end{figure}
 
 \begin{table}[t]
 \centering
 \small
-\begin{tabular}{lrrrr}
+\begin{tabular}{lrrr}
 \toprule
-Modality & Token share & Training CE & Unseen CE & Training CE, second run \\
+Modality & Training CE & Unseen CE & Floor \\
 \midrule
-Text & 36\% & 3.54 & 3.47 & 3.54 \\
-Image & 19\% & 5.36 & 5.05 & 5.36 \\
-Video & 8\% & 5.25 & 5.24 & 5.26 \\
-Audio & 12\% & 5.01 & 4.94 & 4.84 \\
-Lidar & 14\% & 2.88 & 2.97 & 2.12 \\
-Control & 12\% & 6.03 & 6.01 & 5.86 \\
+All & 4.14 (4.12--4.17) & 4.30 (4.24--4.35) & --- \\
+Text & 3.50 (3.46--3.52) & 3.48 (3.46--3.50) & 3.47 \\
+Image & 5.35 (5.33--5.36) & 4.99 (4.72--5.13) & 5.41 \\
+Video & 4.83 (4.82--4.84) & 5.44 (5.43--5.47) & 5.33 \\
+Audio & 4.51 (4.48--4.57) & 4.60 (4.53--4.68) & 4.40 \\
+Lidar & 2.91 (2.90--2.93) & 2.99 (2.98--3.01) & 2.91 \\
+Control & 5.62 (5.60--5.63) & 5.64 (5.63--5.65) & 5.55 \\
 \bottomrule
 \end{tabular}
-\caption{Cross-entropy at step 400 (nats; untrained value $5.67$) on the training windows and on unseen rows, and on the training windows
-in a second run.}
+\caption{Cross-entropy at step 400: mean (range) over three seeds, and unigram floor.}
 \label{tab:curves}
 \end{table}
 
-Text and lidar fall quickly and then plateau, audio settles near $5.0$, while image and video barely leave the untrained value and control
-stays above it and oscillates (Table~\ref{tab:curves}). The training and unseen curves are close for every modality (overall 4.48 and 4.31 nats), except image, whose unseen rows end $0.32$ below (they are other rows), and lidar, whose training windows end $0.09$ below, the only hint of memorization: a model that memorized its 34 windows would show a training curve below the unseen one, and one that generalized content would improve both
-for image, video and control. What has been learned is therefore the byte statistics of each modality, not the content of particular rows, and at this budget
-neither memorization nor generalization of content is demonstrated. The two runs differ only in their evaluation schedule, yet their final training
-cross-entropies differ for lidar ($2.88$ against $2.12$), audio and control while text, image and video agree within $0.02$:
-with a high learning rate the dynamics are sensitive to rounding, and single curves should be read with that spread in mind. Why image, video and
-control do not move, whether because of the resolution kept by the scale factors, the learning rate or the length of the run, is not determined here. The training sample is also much larger than the single examples of \S\ref{sec:overfitmm}: dozens of windows of 1\,024 tokens against a few hundred tokens per modality, which those runs needed tens to hundreds of steps to memorize; this is consistent with the absence of memorization in 400 steps, an interpretation we did not test.
+Table~\ref{tab:curves} gives the values at step 400. On unseen rows only image ends below its floor, with a wide range between seeds; its training windows stay near the floor, so this may
+reflect the particular unseen rows, which we did not test. Video falls $0.50$ below the floor on training windows and stays above it on
+unseen rows, a pattern compatible with memorization. Text and lidar sit at the floor, audio and control above it. Three seeds give only
+a rough idea of the spread.
 
-\paragraph{Scale factors by modality.} The scale factors of Table~\ref{tab:realtokens} were chosen so that an example fits a window, not by measuring
-learning. Table~\ref{tab:scalegrid} and Figure~\ref{fig:scalegrid} give a first, small grid for the three modalities that did not move in the mixed run: each
-modality is trained alone for 50 steps (batch 2, learning rate $8\times10^{-3}$, 8 real rows, evaluated every 10 steps on those rows and on 8 others) at the
-current factor and at one factor on each side. The cross-entropy per token is not comparable across factors, which change the number of tokens and the
-resolution kept, so the rows say whether a modality learns at a given factor, not which factor is best.
+\paragraph{Scale factors by modality.} Table~\ref{tab:scalegrid} and Figure~\ref{fig:scalegrid} report every modality and factor of
+\texttt{configs/explore.yaml}, each trained alone for 50 steps (batch 2, rate $8\times10^{-3}$, one seed), with training and unseen rows
+cropped to the same number of tokens at every factor of a modality. The gain is the unigram floor at that factor minus the unseen
+cross-entropy. A floor fitted on a few hundred tokens with add-one smoothing over 290 symbols is inflated (it can exceed $\ln 290$), so a
+second floor is fitted on up to 200 other rows.
 
 \begin{table}[t]
 \centering
-\small
-\begin{tabular}{lrrrrr}
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lrrrrrrrr}
 \toprule
-Modality & Factor & Tokens/row & Training CE & Unseen CE & Steps to half the drop \\
+ & & & \multicolumn{2}{c}{CE at step 50} & \multicolumn{2}{c}{Floor} & \multicolumn{2}{c}{Gain} \\
+Modality & Factor & Tok./row & train & unseen & few & more & few & more \\
 \midrule
-Image & 1 & 3293 & 5.68 $\to$ 5.47 & 5.68 $\to$ 5.66 & 10 \\
-Image & 2 & 973 & 5.68 $\to$ 5.32 & 5.68 $\to$ 5.72 & 10 \\
-Image & 4 & 389 & 5.69 $\to$ 5.12 & 5.68 $\to$ 5.95 & 20 \\
-Video & 2 & 1364 & 5.66 $\to$ 4.85 & 5.66 $\to$ 6.45 & 10 \\
-Video & 4 & 476 & 5.65 $\to$ 4.94 & 5.65 $\to$ 6.31 & 10 \\
-Video & 8 & 248 & 5.63 $\to$ 4.57 & 5.66 $\to$ 6.23 & 20 \\
-Control & 4 & 1171 & 5.69 $\to$ 5.50 & 5.69 $\to$ 5.57 & 20 \\
-Control & 8 & 659 & 5.70 $\to$ 5.49 & 5.69 $\to$ 5.63 & 20 \\
-Control & 16 & 403 & 5.69 $\to$ 5.37 & 5.69 $\to$ 5.80 & 20 \\
+Image & 1 & 116 & 4.86 & 6.17 & 5.68 & 5.48 & $-0.49$ & $-0.69$ \\
+Image & 2 & 116 & 4.84 & 5.87 & 5.53 & 5.46 & $-0.34$ & $-0.41$ \\
+Image & 3 & 116 & 4.76 & 6.01 & 5.54 & 5.47 & $-0.47$ & $-0.54$ \\
+Image & 4 & 116 & 4.73 & 6.09 & 5.55 & 5.41 & $-0.54$ & $-0.68$ \\
+Image & 6 & 116 & 5.11 & 6.34 & 5.63 & 5.41 & $-0.72$ & $-0.93$ \\
+Video & 2 & 62 & 3.98 & 6.16 & 5.00 & 4.74 & $-1.17$ & $-1.42$ \\
+Video & 3 & 62 & 4.20 & 6.19 & 5.11 & 4.83 & $-1.08$ & $-1.36$ \\
+Video & 4 & 62 & 4.39 & 6.19 & 5.27 & 5.10 & $-0.92$ & $-1.09$ \\
+Video & 6 & 62 & 4.31 & 6.13 & 5.29 & 5.20 & $-0.84$ & $-0.93$ \\
+Video & 8 & 62 & 4.41 & 6.40 & 5.28 & 5.18 & $-1.12$ & $-1.22$ \\
+Lidar & 1 & 308 & 2.46 & 2.72 & 2.71 & 2.65 & $-0.01$ & $-0.07$ \\
+Lidar & 2 & 316 & 2.53 & 2.83 & 2.76 & 2.69 & $-0.07$ & $-0.13$ \\
+Lidar & 4 & 316 & 2.66 & 2.91 & 2.86 & 2.80 & $-0.05$ & $-0.11$ \\
+Lidar & 8 & 308 & 2.77 & 3.01 & 2.98 & 2.92 & $-0.03$ & $-0.09$ \\
+Audio & 8 & 257 & 4.29 & 5.02 & 4.88 & 4.74 & $-0.14$ & $-0.28$ \\
+Audio & 16 & 257 & 4.10 & 4.75 & 4.69 & 4.59 & $-0.06$ & $-0.16$ \\
+Audio & 32 & 255 & 3.96 & 4.62 & 4.48 & 4.41 & $-0.14$ & $-0.22$ \\
+Audio & 64 & 253 & 3.87 & 4.45 & 4.38 & 4.30 & $-0.07$ & $-0.15$ \\
+Control & 2 & 70 & 4.83 & 6.38 & 5.74 & 5.54 & $-0.65$ & $-0.85$ \\
+Control & 4 & 70 & 4.74 & 6.48 & 5.72 & 5.52 & $-0.76$ & $-0.96$ \\
+Control & 8 & 70 & 4.75 & 6.45 & 5.71 & 5.52 & $-0.74$ & $-0.93$ \\
+Control & 16 & 70 & 4.85 & 6.18 & 5.66 & 5.51 & $-0.52$ & $-0.67$ \\
+Control & 32 & 70 & 4.94 & 6.16 & 5.63 & 5.52 & $-0.53$ & $-0.64$ \\
+Control & 64 & 66 & 4.92 & 6.38 & 5.70 & 5.49 & $-0.69$ & $-0.89$ \\
 \bottomrule
 \end{tabular}
-\caption{Scale-factor grid, each modality trained alone for 50 steps: plain cross-entropy at step 0 $\to$ 50 on the training windows and on unseen
-rows (untrained value $5.67$), and the first evaluated step at which half of the final drop on the training windows is reached
-(\nolinkurl{docs/experiments/results/scale_grid/}).}
+\caption{Equal-length scale grid (\nolinkurl{docs/experiments/results/scale_grid/}); floors and gains are fitted on the training
+tokens (few) or on more rows (more).}
 \label{tab:scalegrid}
 \end{table}
 
 \begin{figure}[t]
     \centering
     \includegraphics[width=\linewidth]{fig_scale_grid.pdf}
-    \caption{Loss curves of the scale-factor grid: training windows (solid) and unseen rows (dashed) for each factor; dotted line: $\ln 290$.}
+    \caption{Gain on unseen rows (unigram floor minus cross-entropy, nats) by modality and factor (rows) and optimizer step (columns),
+    for the two floors. Red: worse than the floor.}
     \label{fig:scalegrid}
 \end{figure}
 
-Trained alone, image and video fall on the training windows by $0.2$ to $1.1$ nats within 20 steps, more with coarser factors (fewer tokens to fit, a confound with length examined in Section~\ref{sec:overfitmm} and Figure~\ref{fig:overfitheat}), but on unseen rows
-the cross-entropy ends at the untrained value (image, factor 1: $5.66$) or above it for every factor (up to 6.45 for video): the model memorizes its eight rows and
-predicts other rows worse than an untrained model, so no factor tried makes image or video generalize in this budget. Control moves least (training 5.50, 5.49 and 5.37;
-unseen 5.57, 5.63 and 5.80), and its finest factor, 4, is the only one ending below the untrained value on unseen rows, by $0.12$, a difference within the spread between runs (the grid keeps the full example at every factor, so it cannot show a preference; see \S\ref{sec:overfitmm}) and no more than a weak hint that
-control may need a finer factor than the current 8. The grid covers three modalities, three factors, 50 steps, one seed and a fixed learning rate; factors and rate were not
-crossed, audio, lidar and text were not included, and the curves have only six points.
+At step 50 every gain is negative, with both floors. A few lidar and audio runs are slightly positive at step 20 or 30 (at most $0.09$
+with the small floor, $0.03$ with the larger one). Lidar and audio end nearest the floor, video furthest. Crops change the content and
+the token statistics with the factor, so gains are not a ranking of factors across modalities, and with one seed the differences within
+a modality are not conclusive.
 
-\paragraph{Scope of these runs and what they are for.} The datasets in full are 640{,}646 text rows (898\,M bytes, byte-level) and 6{,}336 multimodal rows (5.4\,M tokens at the adjusted scale factors), about 882{,}605 windows of 1\,024 tokens, so that the multimodal rows are 0.6\% of the tokens. Every run reported here used one CPU core and a small fraction of that: the
-30-step start saw 122{,}880 tokens ($0.014\%$ of one pass over everything) and the 400-step curves 1{,}638{,}400 tokens ($0.18\%$), drawn from 8 to 10
+\paragraph{Scope of these runs and what they are for.} The datasets in full are 640{,}646 text rows (898\,M bytes, byte-level) and 6{,}336 multimodal rows (about 5.5\,M tokens at the adjusted scale factors), about 882{,}737 windows of 1\,024 tokens, so that the multimodal rows are 0.6\% of the tokens. Every run reported here used one CPU core and a small fraction of that: the
+30-step start saw 135{,}168 tokens ($0.015\%$ of one pass over everything) and the 400-step curves 1{,}638{,}400 tokens ($0.18\%$), drawn from 8 to 10
 rows per modality (a few thousandths of a percent of the text rows, between $0.2\%$ and $4.6\%$ of each multimodal modality). They are a pilot meant to decide whether an expensive run is worth starting, not
-a training result: they show that the pipeline trains on every modality, how much context an example needs, which rate and scale factors to start from, and which modalities move
-from the untrained value. They also show that image, video and control do not move yet. We would continue to the full run if a pilot of a few thousand steps on a GPU brings the held-out cross-entropy of those three modalities
-clearly below $\ln 290$ and the measured throughput fits the budget; these criteria are a proposal, not measured thresholds. The repository holds two configurations: the pilot with $1\%$ of the text and all the multimodal rows
-(\texttt{configs/pretrain\_real.yaml}, 14\,008 steps per epoch at batch 4 and about 16 hours per epoch on this CPU) and one epoch over $100\%$ of both datasets (\texttt{configs/pretrain\_full.yaml},
+a training result: they show that the pipeline runs on every modality, how much context an example needs, and where the model stands against a unigram predictor. They do not validate a learning rate or a scale factor. We would continue to the full run if a pilot of a few thousand steps on a GPU brings the held-out cross-entropy of every modality
+clearly below its unigram floor and the measured throughput fits the budget; these criteria are a proposal, not measured thresholds. The repository holds two configurations: the pilot with $1\%$ of the text and all the multimodal rows
+(\texttt{configs/pretrain\_real.yaml}, about 14\,000 steps per epoch at batch 4 and about 16 hours per epoch on this CPU) and one epoch over $100\%$ of both datasets (\texttt{configs/pretrain\_full.yaml},
 27{,}582 steps at batch 32, without the curriculum since stages are counted in epochs); commands to launch, resume and evaluate them are in \texttt{docs/TRAINING.md}.
 The throughput on a GPU, the stability of the learning rate over a long run and the held-out loss per modality after training are not measured.
 
@@ -1150,7 +1160,7 @@ learns transferable structure. Taken together, the observations suggest that:
         optimizer steps.
 \end{itemize}
 
-\paragraph{Findings on real data.} The notebook configuration can memorize a single example of every modality, provided it is short enough for 300 steps; at full length, finer scale factors look harder to memorize, but cropping each example to the same number of tokens removes most of that difference (\S\ref{sec:overfitmm}), so the grids of \S\ref{sec:readiness} measured the length of the example more than the factor. Audio at factor 32 is the exception, on two crops and one seed, and it is the audio factor of the pilot configuration. In the mixed pilot only text and lidar leave the untrained value, which these tests do not explain: the sample is much longer than a single example, and nothing here shows what limits the other modalities.
+\paragraph{Findings on real data.} The notebook configuration can memorize a single example of every modality, provided it is short enough for 300 steps; at full length, finer scale factors look harder to memorize, but cropping each example to the same number of tokens removes most of that difference (\S\ref{sec:overfitmm}), so full-length grids measure the length of the example more than the factor. Audio at factor 32 is the exception, on two crops and one seed. In the mixed pilot only image ends below a unigram predictor on unseen rows after 400 steps, and no scale factor does at 50 steps; these runs do not explain why, and the one-example grids of Figure~\ref{fig:overfitheat} do not answer it either.
 
 \paragraph{Practical implications.} The ablation runs used a CPU. A memorization test of this
 kind can be repeated whenever a component changes, but the seed spread ($\pm0.001$ to

@@ -5,7 +5,7 @@
   "image_caption": 2,
   "video_caption": 4,
   "lidar": 4,
-  "audio_caption": 32,
+  "audio_caption": 16,
   "control": 8
  },
  "stats": {
@@ -18,10 +18,10 @@
   },
   "audio_caption": {
    "examples": 200,
-   "windows": 200,
-   "tokens_total": 110230,
-   "tokens_per_example": 551.15,
-   "pad_fraction": 0.46124144672531764
+   "windows": 393,
+   "tokens_total": 210327,
+   "tokens_per_example": 1051.635,
+   "pad_fraction": 0.47684926089259994
   },
   "image_caption": {
    "examples": 200,

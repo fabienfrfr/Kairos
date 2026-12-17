@@ -165,9 +165,8 @@ def test_real_data_results_reproduce_the_numbers_quoted_in_the_paper():
                 + f" ({row['windows'] / row['examples']:.1f})"
             )
             assert cell in tex, (name, key, cell)
-    for lr in ("0.003", "0.008"):
-        data = json.loads((results / f"pretraining_real_lr{lr}.json").read_text())
-        before, after = data["ce_before"]["heldout"]["all"], data["ce_after"]["heldout"]["all"]
-        assert f"{before:.3f} $\\to$ {after:.3f}" in tex, lr
-        held = data["ce_after"]["heldout"]["by_modality"]
-        assert f"{held['IMAGE']:.2f}" in tex and f"{held['VIDEO']:.2f}" in tex, lr
+    names = [f"lr{lr}_seed{seed}" for lr in ("0.001", "0.003", "0.008") for seed in (0, 1)]
+    runs = {n: json.loads((results / "lr_seeds" / f"{n}.json").read_text()) for n in names}
+    for lr in ("0.001", "0.003", "0.008"):
+        held = [runs[f"lr{lr}_seed{s}"]["ce_after"]["heldout"]["all"] for s in (0, 1)]
+        assert f"{lr} & {sum(held) / 2:.2f} ({abs(held[0] - held[1]):.2f})" in tex, lr

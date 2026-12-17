@@ -97,6 +97,24 @@ def evaluate(pipe, eval_batches: int) -> dict:
     return ce
 
 
+def unigram_floors(pipe) -> dict:
+    """Per modality: unseen-token CE of a Laplace unigram fitted on the training tokens."""
+    from exploration.measures import unigram_floor
+
+    from kairos.tokenizer import Modality
+
+    def tokens(loader):
+        out: dict[int, list[int]] = {}
+        for batch in loader:
+            keep = batch["mask"].bool()
+            for m, t in zip(batch["modality_ids"][keep].tolist(), batch["input_ids"][keep].tolist(), strict=True):
+                out.setdefault(m, []).append(t)
+        return out
+
+    train, held = tokens(pipe.loader), tokens(pipe.eval_loader)
+    return {Modality(m).name: unigram_floor(train[m], held[m], len(pipe.tokenizer)) for m in held if m in train}
+
+
 def _step_bar(args, step: int):
     if not getattr(args, "progress", False):
         return None
@@ -117,6 +135,7 @@ def run(args) -> dict:
         train_rows, held_rows, args.batch_size, scale_factors_of(args),
         str(Path(args.work) / "pipe"), args.lr, False, args.config,
     )  # fmt: skip
+    torch.manual_seed(args.seed)
     pipe.build()
     tc, trainer = pipe.train_config, pipe.hf_trainer
     for key, value in REGIME.items():
@@ -192,6 +211,7 @@ def run(args) -> dict:
         "train_rows": len(train_rows),
         "device": rd.device_info(pipe),
         "log": log,
+        "unigram_floor": unigram_floors(pipe),
     }
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     Path(args.out).write_text(json.dumps(result, indent=1))
@@ -255,6 +275,55 @@ def plot(data_path: str, out_path: str, replicate_path: str | None = None) -> No
     fig.legend(handles, [n.lower() for n in COLORS], loc="lower center", ncol=6, fontsize=8, frameon=False)
     fig.tight_layout(rect=(0, 0.08, 1, 1))
     Path(out_path).parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out_path)
+
+
+def aggregate_seeds(runs: list[dict], split: str, name: str) -> tuple[list[int], list[float], list[float], list[float]]:
+    """Steps, mean, min and max of the CE over runs sharing one evaluation schedule ('all' or a modality)."""
+    steps = [r["step"] for r in runs[0]["log"]]
+    if any([r["step"] for r in run["log"]] != steps for run in runs):
+        raise ValueError("runs have different evaluation steps")
+
+    def value(rec):
+        return rec["ce"][split]["all"] if name == "all" else rec["ce"][split]["by_modality"][name]
+
+    cols = [[value(run["log"][i]) for run in runs] for i in range(len(steps))]
+    return steps, [sum(c) / len(c) for c in cols], [min(c) for c in cols], [max(c) for c in cols]
+
+
+def plot_seeds(paths: list[str], out_path: str, old_path: str | None = None) -> None:
+    """One panel per modality: mean and range over seeds, ln 290, unigram floor and the old run dashed."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    runs = [json.loads(Path(p).read_text()) for p in paths]
+    old = json.loads(Path(old_path).read_text())["log"] if old_path else None
+    fig, axes = plt.subplots(2, 4, figsize=(11, 5.2), sharex=True, sharey=True)
+    names = ["all", *COLORS]
+    for ax, name in zip(axes.flat, names, strict=False):
+        for split, color in (("train", "#1f77b4"), ("heldout", "#d95f02")):
+            steps, mean, low, high = aggregate_seeds(runs, split, name)
+            ax.plot(steps, mean, color=color, linewidth=1.4)
+            ax.fill_between(steps, low, high, color=color, alpha=0.25, linewidth=0)
+            if old:
+                values = [r["ce"][split]["all"] if name == "all" else r["ce"][split]["by_modality"][name] for r in old]
+                ax.plot([r["step"] for r in old], values, "--", color=color, linewidth=0.8, alpha=0.7)
+        ax.axhline(math.log(290), color="grey", linewidth=0.8, linestyle=":")
+        if name != "all":
+            floor = sum(r["unigram_floor"][name] for r in runs) / len(runs)
+            ax.axhline(floor, color="black", linewidth=0.8, linestyle="-.")
+        ax.set_title(name.lower(), fontsize=9)
+        ax.grid(alpha=0.25)
+    axes.flat[-1].axis("off")
+    handles = [plt.Line2D([], [], color=c, linestyle=s) for c, s in
+               (("#1f77b4", "-"), ("#d95f02", "-"), ("grey", "--"), ("grey", ":"), ("black", "-."))]  # fmt: skip
+    labels = ["training windows", "unseen rows", "old run (audio 32)", "ln 290", "unigram floor"]
+    axes.flat[-1].legend(handles, labels, loc="center", fontsize=8, frameon=False)
+    fig.supxlabel("optimizer step", fontsize=9)
+    fig.supylabel("plain cross-entropy (nats)", fontsize=9)
+    fig.tight_layout()
     fig.savefig(out_path)
 
 

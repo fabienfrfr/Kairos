@@ -91,25 +91,11 @@ def test_missing_modalities_flags_a_truncated_heldout_evaluation():
 def test_learning_curve_results_reproduce_the_numbers_quoted_in_the_paper():
     results = _ROOT / "docs" / "experiments" / "results"
     tex = (_ROOT / "docs" / "paper" / "kairos_paper.tex").read_text(encoding="utf-8")
-    main = json.loads((results / "learning_curves_real.json").read_text())
-    replicate = json.loads((results / "learning_curves_real_replicate.json").read_text())
-    assert main["complete"] and main["log"][-1]["step"] == 400 and replicate["log"][-1]["step"] == 400
-    last, other = main["log"][-1], replicate["log"][-1]
+    runs = [json.loads((results / f"learning_curves_real_seed{s}.json").read_text()) for s in range(3)]
+    assert all(r["complete"] and r["log"][-1]["step"] == 400 for r in runs)
     for name in ("TEXT", "IMAGE", "VIDEO", "AUDIO", "LIDAR", "CONTROL"):
-        row = (
-            f"{name.capitalize()} & {main['modality_token_share'][name] * 100:.0f}\\% & {last['ce']['train']['by_modality'][name]:.2f}"
-            f" & {last['ce']['heldout']['by_modality'][name]:.2f} & {other['ce']['train']['by_modality'][name]:.2f}"
-        )
-        assert row in tex, row
-    assert f"{last['ce']['train']['all']:.2f} and {last['ce']['heldout']['all']:.2f}" in tex
-    gaps = {
-        n: last["ce"]["heldout"]["by_modality"][n] - last["ce"]["train"]["by_modality"][n]
-        for n in last["ce"]["train"]["by_modality"]
-    }
-    assert round(-gaps["IMAGE"], 2) == 0.32 and round(gaps["LIDAR"], 2) == 0.09  # the two exceptions named in the text
-    assert all(round(g, 2) <= 0.0 for n, g in gaps.items() if n != "LIDAR")
-    runs = [
-        abs(other["ce"]["train"]["by_modality"][n] - last["ce"]["train"]["by_modality"][n])
-        for n in ("TEXT", "IMAGE", "VIDEO")
-    ]
-    assert max(runs) < 0.02  # the "agree within 0.02" claim
+        cells = []
+        for split in ("train", "heldout"):
+            _, mean, low, high = lc.aggregate_seeds(runs, split, name)
+            cells.append(f"{mean[-1]:.2f} ({low[-1]:.2f}--{high[-1]:.2f})")
+        assert f"{name.capitalize()} & {cells[0]} & {cells[1]}" in tex, name

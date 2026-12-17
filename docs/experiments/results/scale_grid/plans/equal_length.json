@@ -1,0 +1,52 @@
+{
+ "factors": {
+  "image_caption": [
+   1,
+   2,
+   3,
+   4,
+   6
+  ],
+  "video_caption": [
+   2,
+   3,
+   4,
+   6,
+   8
+  ],
+  "lidar": [
+   1,
+   2,
+   4,
+   8
+  ],
+  "audio_caption": [
+   8,
+   16,
+   32,
+   64
+  ],
+  "control": [
+   2,
+   4,
+   8,
+   16,
+   32,
+   64
+  ]
+ },
+ "rows": 8,
+ "steps": 50,
+ "batch_size": 2,
+ "lr": 0.008,
+ "seed": 0,
+ "eval_every": 10,
+ "crop": "equal modality tokens, training and unseen rows",
+ "targets": {
+  "image_caption": 116,
+  "video_caption": 62,
+  "lidar": 308,
+  "audio_caption": 253,
+  "control": 66
+ }
+}

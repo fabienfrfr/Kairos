@@ -45,7 +45,7 @@ data:
   stride: 3
   batch_size: 32
   pack: true
-  modality_scale_factors: {image_caption: 2, video_caption: 4, lidar: 4, audio_caption: 32, control: 8}
+  modality_scale_factors: {image_caption: 2, video_caption: 4, lidar: 4, audio_caption: 16, control: 8}
 train: {lr: 0.008, mae_epochs: 0, transition_epochs: 0, diffusion_epochs: 1, mask_eps: 0.001, mask_mae_p_max: 0.3,
   mask_mae_reweight: false, mask_p_max: 1.0, mask_reweight: true, save_every: 2000, eval_every: 1000, eval_batches: 8,
   run_dir: checkpoints/kairos-multimodal/full_01, hub_repo_id: null, hub_push_every_ckpt: false, hub_private: false,
