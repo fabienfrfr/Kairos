@@ -93,6 +93,24 @@ Fused DeltaNet / causal-conv1d kernels are optional (pure-PyTorch fallback other
 * CPU only (Linux, CI): `uv sync --extra cpu --no-group cuda` installs the `+cpu` PyTorch wheel.
 * Default (`uv sync`): CUDA build of PyTorch from PyPI; the `cpu` and `rocm` extras replace it, hence `--no-group cuda`.
 
+## Train on a Windows PC with an NVIDIA GPU (one command)
+
+```bat
+train.bat
+```
+
+`train.bat` installs `uv`, Python 3.12, the CUDA build of PyTorch that matches your driver (`--torch-backend=auto`; plain PyPI has a
+CPU-only torch on Windows) and this project, then runs `scripts/train_gpu.py`. That script checks that PyTorch has kernels for your
+card (an RTX 50 series card, compute capability 12.0, needs a CUDA 12.8 or newer build and an NVIDIA driver 570 or newer), measures a
+few batch sizes on the real data, keeps the fastest one that leaves memory to spare, and runs `kairos pretrain
+configs/pretrain_real.yaml --no-push`. Rerun the same command to resume from the last checkpoint. `train.bat -Check` measures and
+prints the command without training; `train.bat -BatchSize 8 -Name my_run` fixes the batch size and the run name.
+
+Native Windows has no official Triton, so the script selects eager attention, turns `torch.compile` off and runs the gated DeltaNet on
+its pure-PyTorch fallback: same results, slower. Neither path has been run on a Windows machine by the authors of this change; the
+Python logic is unit-tested (`tests/test_train_gpu.py`). On Linux or WSL2 `make train` and `uv sync --extra fast-attn` give the fused
+kernels.
+
 ## Data & training
 
 1. Build the multimodal pilot dataset (resumable, pushes to

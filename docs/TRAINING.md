@@ -70,7 +70,7 @@ the config to use another `owner/repo@branch`). To train from the Hub or from lo
 
 - `kairos pretrain configs/pretrain_real.yaml --no-push --name smoke_real --set data.batch_size=4`: downloads the branch into the cache
   (535 MB), builds the data and trains; 14 008 optimizer steps in total at batch 4 (4 epochs of 3 502, so 3 502 steps in all at batch 16),
-  4.1 s per step on one CPU core (about 16 hours for the whole run at batch 4: it needs the GPU), `eval` lines every 10 steps with the
+  3.6 to 5.8 s per step on one CPU core (about 14 to 23 hours for the whole run at batch 4: it needs the GPU), `eval` lines every 10 steps with the
   evaluation loss going 8.20 -> 6.55 over the first 40 steps.
 - Rerunning the same command prints `found last.pt ... resuming` and continues from step 41.
 - `make eval-checkpoint` on that checkpoint after about 60 steps gave a plain CE of 5.08 on training windows (text 4.11, image 5.58,
@@ -126,3 +126,10 @@ The plans of the short start, the 400-step curves and the memorization scaling a
 `docs/experiments/results/pilot_plans/`; `tests/test_pilot_plans.py` checks the saved runs against them.
 
 One row alone: `python scripts/memorization_isolation.py run` (3 seeds; alone they memorize, sharing a window they do so more slowly; one arm with 4x the passes).
+
+## Training on a Windows PC with an NVIDIA card
+
+`train.bat` (or `python scripts/train_gpu.py` where PyTorch is already installed) is the one-command path described in the README: it
+checks the card, measures the batch size, and runs `kairos pretrain configs/pretrain_real.yaml --no-push`. Without Triton it sets
+`KAIROS_ATTN_BACKEND=eager` and `train.compile_model=false`. The learning rate of that configuration (8e-3) was tuned on a 30-step CPU
+start at batch 4; a larger batch may want another rate, which `--set train.lr=...` changes.
