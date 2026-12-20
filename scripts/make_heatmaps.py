@@ -34,6 +34,8 @@ def plot_grid(full: list[dict], equal: list[dict], out_path: Path) -> None:
 
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
+
+    plt.rcParams.update({"pdf.fonttype": 42})
     from matplotlib.colors import LogNorm
 
     labels = [r["label"] for r in equal]

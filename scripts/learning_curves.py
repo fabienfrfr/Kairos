@@ -298,9 +298,11 @@ def plot_seeds(paths: list[str], out_path: str, old_path: str | None = None) -> 
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
+    plt.rcParams.update({"font.size": 7, "pdf.fonttype": 42})
+
     runs = [json.loads(Path(p).read_text()) for p in paths]
     old = json.loads(Path(old_path).read_text())["log"] if old_path else None
-    fig, axes = plt.subplots(2, 4, figsize=(11, 5.2), sharex=True, sharey=True)
+    fig, axes = plt.subplots(2, 4, figsize=(7.0, 4.4), sharex=True, sharey=True)
     names = ["all", *COLORS]
     for ax, name in zip(axes.flat, names, strict=False):
         for split, color in (("train", "#1f77b4"), ("heldout", "#d95f02")):
@@ -314,15 +316,15 @@ def plot_seeds(paths: list[str], out_path: str, old_path: str | None = None) -> 
         if name != "all":
             floor = sum(r["unigram_floor"][name] for r in runs) / len(runs)
             ax.axhline(floor, color="black", linewidth=0.8, linestyle="-.")
-        ax.set_title(name.lower(), fontsize=9)
+        ax.set_title(name.lower(), fontsize=8)
         ax.grid(alpha=0.25)
     axes.flat[-1].axis("off")
     handles = [plt.Line2D([], [], color=c, linestyle=s) for c, s in
                (("#1f77b4", "-"), ("#d95f02", "-"), ("grey", "--"), ("grey", ":"), ("black", "-."))]  # fmt: skip
     labels = ["training windows", "unseen rows", "old run (audio 32)", "ln 290", "unigram floor"]
-    axes.flat[-1].legend(handles, labels, loc="center", fontsize=8, frameon=False)
-    fig.supxlabel("optimizer step", fontsize=9)
-    fig.supylabel("plain cross-entropy (nats)", fontsize=9)
+    axes.flat[-1].legend(handles, labels, loc="center", fontsize=7, frameon=False)
+    fig.supxlabel("optimizer step", fontsize=8)
+    fig.supylabel("plain cross-entropy (nats)", fontsize=8)
     fig.tight_layout()
     fig.savefig(out_path)
 

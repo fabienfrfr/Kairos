@@ -201,6 +201,8 @@ def plot(summaries: list[dict], out_path: str) -> None:
 
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
+
+    plt.rcParams.update({"font.size": 7, "pdf.fonttype": 42})
     import numpy as np
     from matplotlib.colors import TwoSlopeNorm
 
@@ -208,21 +210,21 @@ def plot(summaries: list[dict], out_path: str) -> None:
     mats = [np.array([s[k] for s in summaries]) for k in ("gain", "gain_large")]
     low = min(min(m.min() for m in mats), -0.01)
     norm = TwoSlopeNorm(0.0, low, max(max(m.max() for m in mats), 0.01))
-    fig, axes = plt.subplots(1, 2, figsize=(10, 6.2), sharey=True)
+    fig, axes = plt.subplots(1, 2, figsize=(7.0, 5.6), sharey=True)
     titles = ("floor fitted on the training tokens", "floor fitted on more rows")
     for ax, mat, title in zip(axes, mats, titles, strict=True):
         image = ax.imshow(mat, aspect="auto", cmap="RdBu", norm=norm)
         steps = summaries[0]["steps"]
         ax.set_xticks(range(len(steps)), steps)
-        ax.set_title(title, fontsize=9)
+        ax.set_title(title, fontsize=8)
         ax.set_xlabel("optimizer step")
         for i, value in enumerate(mat[:, -1]):
             ink = "white" if value < 0.6 * low else "black"
-            ax.text(len(steps) - 1, i, f"{value:+.2f}", ha="center", va="center", fontsize=6, color=ink)
+            ax.text(len(steps) - 1, i, f"{value:+.2f}", ha="center", va="center", fontsize=5.5, color=ink)
         for k in range(1, len(labels)):
             if labels[k].split()[0] != labels[k - 1].split()[0]:
                 ax.axhline(k - 0.5, color="black", linewidth=1)
-    axes[0].set_yticks(range(len(labels)), labels, fontsize=7)
+    axes[0].set_yticks(range(len(labels)), labels, fontsize=6.5)
     fig.colorbar(image, ax=axes, label="gain on unseen rows (nats; above 0 beats the unigram)", shrink=0.8)
     fig.savefig(out_path, bbox_inches="tight")
 

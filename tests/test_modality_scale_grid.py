@@ -7,6 +7,7 @@ import pytest
 _ROOT = Path(__file__).parents[1]
 sys.path.insert(0, str(_ROOT / "scripts"))
 import learning_curves as lc
+import memorization_scaling as mem
 import modality_scale_grid as grid
 
 
@@ -62,3 +63,18 @@ def test_plot_seeds_writes_a_pdf(tmp_path):
     out = tmp_path / "curves.pdf"
     lc.plot_seeds(paths, str(out))
     assert out.read_bytes().startswith(b"%PDF")
+
+
+def test_memorization_scaling_steps_grow_with_windows_and_results_match_the_paper(tmp_path):
+    assert [mem.steps_for(w) for w in (2, 3, 5, 11)] == [600, 900, 1500, 3300]
+    tex = (_ROOT / "docs" / "paper" / "kairos_paper.tex").read_text(encoding="utf-8")
+    for n in mem.SIZES:
+        result = json.loads((mem.RESULTS / f"n{n}.json").read_text())
+        assert result["complete"]
+        by = result["log"][-1]["ce"]["train"]
+        cells = [by["all"], *(by["by_modality"][k] for k in ("TEXT", "IMAGE", "VIDEO", "AUDIO"))]
+        row = f"{n} & {result['windows']['train']} & " + " & ".join(f"{c:.2f}" for c in cells)
+        assert row in tex, row
+    pytest.importorskip("matplotlib")
+    mem.plot(str(tmp_path / "m.pdf"))
+    assert (tmp_path / "m.pdf").read_bytes().startswith(b"%PDF")
