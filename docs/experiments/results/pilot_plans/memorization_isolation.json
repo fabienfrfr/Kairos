@@ -1,0 +1,82 @@
+{
+ "plan": {
+  "arms": {
+   "audio16_alone": [
+    [
+     "audio_caption",
+     16
+    ]
+   ],
+   "audio32_alone": [
+    [
+     "audio_caption",
+     32
+    ]
+   ],
+   "image_alone": [
+    [
+     "image_caption",
+     2
+    ]
+   ],
+   "text_alone": [
+    [
+     "text",
+     null
+    ]
+   ],
+   "text_and_image": [
+    [
+     "text",
+     null
+    ],
+    [
+     "image_caption",
+     2
+    ]
+   ],
+   "text_and_image_x4": [
+    [
+     "text",
+     null
+    ],
+    [
+     "image_caption",
+     2
+    ]
+   ],
+   "text_two_rows": [
+    [
+     "text",
+     null
+    ],
+    [
+     "text",
+     null
+    ]
+   ]
+  },
+  "batch_size": 1,
+  "command": "scripts/memorization_isolation.py",
+  "crop_tokens": 128,
+  "long_arms": {
+   "text_and_image_x4": 4
+  },
+  "lr": 0.008,
+  "passes": 300,
+  "scale_factors": {
+   "audio_caption": 16,
+   "control": 8,
+   "image_caption": 2,
+   "lidar": 4,
+   "video_caption": 4
+  },
+  "seed": 0,
+  "seeds": [
+   0,
+   1,
+   2
+  ],
+  "spec": "configs/pretrain_real.yaml"
+ }
+}

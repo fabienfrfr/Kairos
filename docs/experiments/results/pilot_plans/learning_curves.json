@@ -1,0 +1,24 @@
+{
+ "plan": {
+  "batch_size": 4,
+  "command": "scripts/run_curve_seeds.sh",
+  "eval_every": 25,
+  "lr": 0.008,
+  "reference": "learning_curves_real_audio32.json",
+  "rows": 8,
+  "scale_factors": {
+   "audio_caption": 16,
+   "control": 8,
+   "image_caption": 2,
+   "lidar": 4,
+   "video_caption": 4
+  },
+  "seeds": [
+   0,
+   1,
+   2
+  ],
+  "spec": "configs/pretrain_real.yaml",
+  "steps": 400
+ }
+}

@@ -121,3 +121,8 @@ The gain is a unigram floor minus the unseen-row CE; at step 50 it is negative e
 The pilot now uses audio factor 16 (a trial choice): one audio example slightly exceeds a window. Learning curves over three seeds
 (400 steps): on unseen rows only image ends below its unigram floor. Short start: a higher rate lowers the overall CE but not that
 of video or control. No learning rate or scale factor is validated.
+
+The plans of the short start, the 400-step curves and the memorization scaling are written by `python scripts/pilot_plans.py` to
+`docs/experiments/results/pilot_plans/`; `tests/test_pilot_plans.py` checks the saved runs against them.
+
+One row alone: `python scripts/memorization_isolation.py run` (3 seeds; alone they memorize, sharing a window they do so more slowly; one arm with 4x the passes).

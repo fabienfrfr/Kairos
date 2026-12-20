@@ -1,0 +1,32 @@
+{
+ "plan": {
+  "batch_size": 1,
+  "command": "scripts/memorization_scaling.py",
+  "crop_tokens": 128,
+  "eval_batches": {
+   "1": 16,
+   "2": 16,
+   "4": 32,
+   "8": 64
+  },
+  "eval_batches_note": "raised until the evaluation covers every unseen window; it does not change the value",
+  "lr": 0.008,
+  "passes": 300,
+  "scale_factors": {
+   "audio_caption": 16,
+   "control": 8,
+   "image_caption": 2,
+   "lidar": 4,
+   "video_caption": 4
+  },
+  "seed": 0,
+  "sizes": [
+   1,
+   2,
+   4,
+   8
+  ],
+  "spec": "configs/pretrain_real.yaml",
+  "steps": "passes x windows"
+ }
+}

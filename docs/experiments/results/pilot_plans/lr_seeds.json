@@ -1,0 +1,24 @@
+{
+ "plan": {
+  "batch_size": 4,
+  "command": "scripts/run_lr_seeds.sh",
+  "lrs": [
+   0.001,
+   0.003,
+   0.008
+  ],
+  "rows_per_modality": 10,
+  "scale_factors": {
+   "audio_caption": 16,
+   "control": 8,
+   "image_caption": 2,
+   "lidar": 4,
+   "video_caption": 4
+  },
+  "seeds": [
+   0,
+   1
+  ],
+  "spec": "configs/pretrain_real.yaml"
+ }
+}
