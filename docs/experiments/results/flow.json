@@ -1,0 +1,14 @@
+[
+{"experiment": "flow", "arm": "flow_mdlm_control", "seed": 0, "steps": 1800, "lr": null, "train_last": 0.0065, "ref_ce": 0.2368, "acc": {"dfm_8": 0.5234375, "gen_8": 0.796875, "dfm_16": 0.51953125, "gen_16": 0.8125}},
+{"experiment": "flow", "arm": "flow_dfm_linear", "seed": 0, "steps": 1800, "lr": null, "train_last": 0.0084, "ref_ce": 0.3202, "acc": {"dfm_8": 0.62109375, "gen_8": 0.6015625, "dfm_16": 0.53515625, "gen_16": 0.546875}},
+{"experiment": "flow", "arm": "flow_dfm_cubic", "seed": 0, "steps": 1800, "lr": null, "train_last": 0.3081, "ref_ce": 0.1271, "acc": {"dfm_8": 0.93359375, "gen_8": 0.9765625, "dfm_16": 0.9765625, "gen_16": 0.9921875}},
+{"experiment": "flow", "arm": "flow_mdlm_control", "seed": 1, "steps": 1800, "lr": null, "train_last": 0.0055, "ref_ce": 0.0519, "acc": {"dfm_8": 0.97265625, "gen_8": 1.0, "dfm_16": 0.78515625, "gen_16": 1.0}},
+{"experiment": "flow", "arm": "flow_dfm_linear", "seed": 1, "steps": 1800, "lr": null, "train_last": 0.0066, "ref_ce": 0.0414, "acc": {"dfm_8": 0.50390625, "gen_8": 0.97265625, "dfm_16": 0.74609375, "gen_16": 0.74609375}},
+{"experiment": "flow", "arm": "flow_dfm_cubic", "seed": 1, "steps": 1800, "lr": null, "train_last": 0.1047, "ref_ce": 0.0567, "acc": {"dfm_8": 0.78515625, "gen_8": 0.9453125, "dfm_16": 0.7890625, "gen_16": 1.0}},
+{"experiment": "flow", "arm": "flow_mdlm_control", "seed": 2, "steps": 1800, "lr": null, "train_last": 0.0061, "ref_ce": 0.0585, "acc": {"dfm_8": 0.75390625, "gen_8": 0.75390625, "dfm_16": 0.73828125, "gen_16": 0.75390625}},
+{"experiment": "flow", "arm": "flow_dfm_linear", "seed": 2, "steps": 1800, "lr": null, "train_last": 0.0042, "ref_ce": 0.0213, "acc": {"dfm_8": 0.5390625, "gen_8": 0.75390625, "dfm_16": 0.52734375, "gen_16": 0.75390625}},
+{"experiment": "flow", "arm": "flow_dfm_cubic", "seed": 2, "steps": 1800, "lr": null, "train_last": 0.0357, "ref_ce": 0.1508, "acc": {"dfm_8": 0.5625, "gen_8": 0.74609375, "dfm_16": 0.54296875, "gen_16": 0.74609375}},
+{"experiment": "flow", "arm": "flow_mdlm_control", "seed": 3, "steps": 1800, "lr": null, "train_last": 0.0451, "ref_ce": 0.2134, "acc": {"dfm_8": 0.99609375, "gen_8": 1.0, "dfm_16": 0.99609375, "gen_16": 1.0}},
+{"experiment": "flow", "arm": "flow_dfm_linear", "seed": 3, "steps": 1800, "lr": null, "train_last": 0.5972, "ref_ce": 0.1457, "acc": {"dfm_8": 0.9765625, "gen_8": 0.99609375, "dfm_16": 0.9921875, "gen_16": 1.0}},
+{"experiment": "flow", "arm": "flow_dfm_cubic", "seed": 3, "steps": 1800, "lr": null, "train_last": 0.431, "ref_ce": 0.2446, "acc": {"dfm_8": 0.90625, "gen_8": 0.95703125, "dfm_16": 0.73828125, "gen_16": 1.0}}
+]

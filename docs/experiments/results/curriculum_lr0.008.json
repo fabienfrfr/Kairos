@@ -1,0 +1,6 @@
+[
+{"experiment": "curriculum", "arm": "flow_mdlm_control", "seed": 0, "steps": 1800, "lr": 0.008, "train_last": 0.0009, "ref_ce": 0.0375, "acc": {"dfm_8": 1.0, "gen_8": 1.0, "dfm_16": 1.0, "gen_16": 1.0}},
+{"experiment": "curriculum", "arm": "flow_mdlm_control", "seed": 1, "steps": 1800, "lr": 0.008, "train_last": 0.0013, "ref_ce": 0.0082, "acc": {"dfm_8": 1.0, "gen_8": 1.0, "dfm_16": 1.0, "gen_16": 1.0}},
+{"experiment": "curriculum", "arm": "flow_mdlm_control", "seed": 2, "steps": 1800, "lr": 0.008, "train_last": 0.0016, "ref_ce": 0.0082, "acc": {"dfm_8": 0.75390625, "gen_8": 0.75390625, "dfm_16": 0.75, "gen_16": 0.75390625}},
+{"experiment": "curriculum", "arm": "flow_mdlm_control", "seed": 3, "steps": 1800, "lr": 0.008, "train_last": 0.0576, "ref_ce": 0.214, "acc": {"dfm_8": 1.0, "gen_8": 1.0, "dfm_16": 1.0, "gen_16": 1.0}}
+]

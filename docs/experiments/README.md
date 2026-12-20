@@ -26,11 +26,11 @@ Bit-exactness is not claimed across other hardware, thread counts or torch versi
 
 | Experiment | Command | Runs | Per run | Raw results | Paper section | Log |
 |---|---|---:|---|---|---|---|
-| Codec and attention tables (600 steps, `p_max=0.3`) | `python scripts/run_convergence_experiments.py tables` | 26 | 65-250 s | `results/tables.jsonl`, `results/curves/` | Results, Table 3 | `ablations_codec_attention.md` §12 |
-| Training objective: weight and path (1800 steps) | `... flow` | 12 | 207 s | `results/flow.jsonl` | Results, objective | §11a |
-| Same on unseen passages (1000 steps) | `... heldout` | 12 | 95 s | `results/heldout.jsonl` | Results, objective | §11b |
-| Curriculum vs none (1800 steps) | `... curriculum` | 4 | 207 s | `results/curriculum.jsonl` | Results, curriculum | §13 |
-| Same three at the tuned rate 8e-3 | `... flow --lr 0.008`, `... heldout --lr 0.008`, `... curriculum --lr 0.008` | 12 + 12 + 4 | 200-230 s / 115 s / 195 s | `results/*_lr0.008.jsonl` | Results, objective and curriculum | §11c, §13 |
+| Codec and attention tables (600 steps, `p_max=0.3`) | `python scripts/run_convergence_experiments.py tables` | 26 | 65-250 s | `results/tables.json`, `results/curves/` | Results, Table 3 | `ablations_codec_attention.md` §12 |
+| Training objective: weight and path (1800 steps) | `... flow` | 12 | 207 s | `results/flow.json` | Results, objective | §11a |
+| Same on unseen passages (1000 steps) | `... heldout` | 12 | 95 s | `results/heldout.json` | Results, objective | §11b |
+| Curriculum vs none (1800 steps) | `... curriculum` | 4 | 207 s | `results/curriculum.json` | Results, curriculum | §13 |
+| Same three at the tuned rate 8e-3 | `... flow --lr 0.008`, `... heldout --lr 0.008`, `... curriculum --lr 0.008` | 12 + 12 + 4 | 200-230 s / 115 s / 195 s | `results/*_lr0.008.json` | Results, objective and curriculum | §11c, §13 |
 | Pretraining readiness on dataset-schema rows (4 learning rates; GPU continuation in `rtx_quickstart.md`) | `python scripts/check_pretraining_readiness.py train --per-modality 14 --lr 0.008` | 1 per rate | 200 s | `results/pretraining_readiness_lr*.json` | not in the paper | `pretraining_readiness.md` |
 | Training start on real rows (2 learning rates) | `python scripts/check_pretraining_readiness.py train --source hf --max-per-modality 10 --batch-size 4 --lr 0.008` | 1 per rate | 230 s | `results/pretraining_real_lr*.json`, `results/pretraining_real_tokens_*.json` (`... data --source hf --out`) | Results, readiness | `pretraining_readiness.md` |
 | Per-modality learning curves on real rows (400 steps, memorization vs unseen) | `python scripts/learning_curves.py run --steps 400 --rows 8 --eval-every 25` | 1 (resumable) | about 40 min | `results/learning_curves_real.json`, `results/learning_curves_real_replicate.json` | Results, readiness (Figure) | `pretraining_readiness.md` |
@@ -40,7 +40,7 @@ Bit-exactness is not claimed across other hardware, thread counts or torch versi
 (`...` is `python scripts/run_convergence_experiments.py`.) Add `--budget-s 250` to stop starting runs before the 300 s
 limit; rerun the same command until it prints `<name> complete`. Print the tables with
 `python scripts/run_convergence_experiments.py report` and `python scripts/run_training_algorithms.py report`.
-To start from scratch, delete the matching `results/*.jsonl` file (and `results/curves/` for `tables`).
+To start from scratch, delete the matching `results/*.json` file (and `results/curves/` for `tables`).
 
 The configs are in `configs/ablations/` (`baseline`, `attn_vanilla`, `codec_*`, `liz2_separate_qkv`, `flow_*`,
 `flow_heldout_*`, `train_*`). The exact flags of each run are built by `command()` in the scripts, for example
@@ -78,6 +78,6 @@ Part `scale_equal` (`make overfit PART=scale_equal`) repeats the scale grid with
 
 `make heatmaps` redraws the heatmap of the one-example grids of the paper (`docs/paper/fig_overfit_heatmap.pdf`) from the saved results.
 
-`make overfit-report` regenerates `docs/paper/tables/overfit_speed.tex` and `results/overfit/convergence_scale_equal.json` from the saved curves; each stage records the plan it ran with in `results/overfit/plans/`. The text-ablation results (`results/convergence_*.jsonl`) are not part of this snapshot, so the tests that compare them with the paper need them restored.
+`make overfit-report` regenerates `docs/paper/tables/overfit_speed.tex` and `results/overfit/convergence_scale_equal.json` from the saved curves; each stage records the plan it ran with in `results/overfit/plans/`. The convergence results (`tables`, `flow`, `heldout`, `curriculum` and their `_lr0.008` versions) are stored as `.json` because `*.jsonl` is git-ignored; the tests that compare them with the paper are skipped while a file is missing.
 
 `scripts/paper_abstract.py` writes `docs/paper/arxiv_abstract.md` from the LaTeX abstract; `tests/test_paper.py` fails if the two differ.

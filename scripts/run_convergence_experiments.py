@@ -1,7 +1,7 @@
 """Reproduces the convergence experiments of the paper (tables, flow matching, held-out, curriculum).
 
 Usage: python scripts/run_convergence_experiments.py tables|flow|heldout|curriculum|report [--budget-s N]
-Results go to docs/experiments/results/<experiment>.jsonl (curves to results/curves/); finished runs are skipped.
+Results go to docs/experiments/results/<experiment>.json (a list of records; .jsonl is git-ignored) (curves to results/curves/); finished runs are skipped.
 """
 
 from __future__ import annotations
@@ -79,12 +79,12 @@ def command(experiment: str, arm: str, seed: int, lr: float | None = None) -> li
 
 
 def results_path(experiment: str, lr: float | None = None) -> Path:
-    return OUT / (f"{experiment}.jsonl" if lr is None else f"{experiment}_lr{lr:g}.jsonl")
+    return OUT / (f"{experiment}.json" if lr is None else f"{experiment}_lr{lr:g}.json")
 
 
 def load(experiment: str, lr: float | None = None) -> list[dict]:
     path = results_path(experiment, lr)
-    return [json.loads(x) for x in path.read_text().splitlines() if x.strip()] if path.exists() else []
+    return json.loads(path.read_text()) if path.exists() else []
 
 
 def run_one(experiment: str, arm: str, seed: int, lr: float | None = None) -> dict:
@@ -99,8 +99,9 @@ def run_one(experiment: str, arm: str, seed: int, lr: float | None = None) -> di
     rec.update(parse_output(out.stdout + out.stderr))
     if EXPERIMENTS[experiment]["curve"]:
         rec.update(derive_curve_stats(json.loads(curve_path.read_text())))
-    with results_path(experiment, lr).open("a") as fh:
-        fh.write(json.dumps(rec) + "\n")
+    path = results_path(experiment, lr)
+    records = [*load(experiment, lr), rec]
+    path.write_text("[\n" + ",\n".join(json.dumps(r) for r in records) + "\n]\n")
     return rec
 
 
@@ -148,7 +149,7 @@ def main() -> None:
     parser.add_argument("command", choices=[*EXPERIMENTS, "report"])
     parser.add_argument("--budget-s", type=float, default=float("inf"))
     parser.add_argument(
-        "--lr", type=float, default=None, help="learning rate; results go to <experiment>_lr<value>.jsonl"
+        "--lr", type=float, default=None, help="learning rate; results go to <experiment>_lr<value>.json"
     )
     args = parser.parse_args()
     if args.command == "report":

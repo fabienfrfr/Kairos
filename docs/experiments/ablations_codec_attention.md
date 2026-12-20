@@ -214,7 +214,7 @@ kairos overfit configs/ablations/flow_heldout_dfm_cubic.yaml --steps 1000 --n-ex
 
 The §11a/§11b runs use `--lr 1e-3`, which was not swept. They were repeated with `--lr 0.008` (the rate selected for AdamW in
 `training_algorithms.md`): `python scripts/run_convergence_experiments.py flow --lr 0.008` and `... heldout --lr 0.008`
-(results in `results/flow_lr0.008.jsonl`, `results/heldout_lr0.008.jsonl`).
+(results in `results/flow_lr0.008.json`, `results/heldout_lr0.008.json`).
 
 | Arm | memorization CE (1800 steps) | held-out CE | train CE (held-out run) |
 |---|---:|---:|---:|
@@ -269,7 +269,7 @@ default). No-curriculum arm: the same with `--mask-p-max 1.0 --mask-reweight` (�
 - No instability without the curriculum was observed, contrary to the informal motivation in the paper. Memorization on one
   sentence only.
 
-Repeated at `--lr 0.008` (`... curriculum --lr 0.008`, `results/curriculum_lr0.008.jsonl`): curriculum 0.067 ± 0.099 against
+Repeated at `--lr 0.008` (`... curriculum --lr 0.008`, `results/curriculum_lr0.008.json`): curriculum 0.067 ± 0.099 against
 0.082 ± 0.106 without (the `flow_mdlm_control` run of §11c); paired difference -0.015 ± 0.149, lower with the curriculum on 2/4
 seeds: no detectable effect at either rate.
 
