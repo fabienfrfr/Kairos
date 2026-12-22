@@ -9,7 +9,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "scripts"))
 
-from pilot_curves import RUNS_FOLDER, extract
+from pilot_curves import RUNS_FOLDER, extract, plot, stage_marks
 
 
 @pytest.fixture
@@ -21,7 +21,7 @@ def fake_repo(tmp_path):
     rows += [json.dumps({"event": "step", "step": i, "epoch": i / 10.0, "loss": 5.0 - 0.01 * i, "lr": 0.001}) for i in range(1, 6)]
     rows += [json.dumps({"event": "eval", "step": 4, "eval_loss": 4.9}), json.dumps({"event": "end", "completed": True, "best_loss": 4.4})]
     (base / "metrics.jsonl").write_text("\n".join(rows) + "\n", encoding="utf-8")
-    (base / "training_config.json").write_text(json.dumps({"train_config": {"lr": 0.001, "epochs": 2}}), encoding="utf-8")
+    (base / "training_config.json").write_text(json.dumps({"train_config": {"lr": 0.001, "epochs": 2, "mae_epochs": 1, "transition_epochs": 0, "diffusion_epochs": 1}}), encoding="utf-8")
     (base / "launch.json").write_text(json.dumps({"overrides": ["train.lr=0.001"], "gpu": "RTX"}), encoding="utf-8")
     # a run folder without metrics.jsonl must be ignored, not crash
     (repo / RUNS_FOLDER / "no-metrics").mkdir()
@@ -52,3 +52,16 @@ def test_extract_reads_curves_from_branch(fake_repo):
 def test_extract_missing_metrics_returns_empty(fake_repo):
     result = extract(fake_repo, "no-such-ref")  # git fails, but no exception
     assert result["runs"] == {}
+
+
+def test_stage_marks_from_epoch_plan(fake_repo):
+    result = extract(fake_repo, "mirror")
+    entry = result["runs"]["good-run"]
+    assert stage_marks(entry["config"], entry["final_step"]) == [(2, "mae → diffusion")]  # mae half of the 2-epoch plan
+
+
+def test_plot_writes_three_figures(fake_repo, tmp_path):
+    result = extract(fake_repo, "mirror")
+    paths = plot(result, str(tmp_path / "pdfs"))
+    assert [Path(p).name for p in paths] == ["fig_pilot_train_loss.pdf", "fig_pilot_eval.pdf", "fig_pilot_modality_ce.pdf"]
+    assert all(Path(p).stat().st_size > 0 for p in paths)

@@ -30,7 +30,7 @@ the config to use another `owner/repo@branch`). To train from the Hub or from lo
 | Start over | add `--force-restart` to `ARGS` |
 | Plain CE per modality of a checkpoint | `make eval-checkpoint CKPT=checkpoints/kairos-multimodal/pilot-mae-transition-diffusion/checkpoints/best.pt` |
 | Curves | `tensorboard --logdir checkpoints` |
-| Curves of every run on the weights branch, as one JSON | `python scripts/pilot_curves.py` (writes `docs/experiments/results/pilot_curves.json`, reads `origin/models`) |
+| Curves of every run on the weights branch | `python scripts/pilot_curves.py` (writes `docs/experiments/results/pilot_curves.json` + three comparison figures in `docs/paper/`, reads `origin/models`) |
 | Per-modality learning curves on a small real subset (memorization set vs unseen rows) | `python scripts/learning_curves.py run --steps 400 --rows 8 --eval-every 25 --work /tmp/learning_curves` (about 40 min on one CPU core; rerun the same command after a time limit to resume) |
 | Plot them | `bash scripts/run_curve_seeds.sh` (seeds 0-2, rerun until "all seeds done"), then `learning_curves.plot_seeds` |
 | Short start, 3 rates x 2 seeds | `bash scripts/run_lr_seeds.sh` |
