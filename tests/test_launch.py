@@ -133,21 +133,22 @@ def test_a_malformed_repo_id_is_refused_before_anything_else():
 
 
 # ---- the launch
-def _patch_machine(monkeypatch, gpu=BLACKWELL, triton=False):
+def _patch_machine(monkeypatch, tmp_path, gpu=BLACKWELL, triton=False):
     monkeypatch.setattr(lg, "detect_gpu", lambda: gpu)
     monkeypatch.setattr(lg, "triton_available", lambda: triton)
     monkeypatch.setattr(lg, "prepare_data", lambda *a, **k: "datasets: present")
+    monkeypatch.setattr(lg, "run_dir_for", lambda *a: tmp_path / "run")
 
 
-def test_without_a_gpu_the_launch_explains_the_smoke_test_and_the_cpu_flag(monkeypatch, capsys):
-    _patch_machine(monkeypatch, gpu=None)
+def test_without_a_gpu_the_launch_explains_the_smoke_test_and_the_cpu_flag(monkeypatch, capsys, tmp_path):
+    _patch_machine(monkeypatch, tmp_path, gpu=None)
     assert lg.main([]) == 2
     err = capsys.readouterr().err
     assert "--smoke" in err and "--cpu" in err
 
 
 def test_check_prints_the_command_and_changes_nothing(monkeypatch, capsys, tmp_path):
-    _patch_machine(monkeypatch)
+    _patch_machine(monkeypatch, tmp_path)
     monkeypatch.setattr(lg, "run", lambda *a, **k: pytest.fail("nothing must run"))
     assert lg.main(["--check", "--batch-size", "8", "--name", "t1"]) == 0
     out = capsys.readouterr().out
@@ -156,8 +157,8 @@ def test_check_prints_the_command_and_changes_nothing(monkeypatch, capsys, tmp_p
     )
 
 
-def test_push_adds_the_hub_settings_after_the_login_check(monkeypatch, capsys):
-    _patch_machine(monkeypatch)
+def test_push_adds_the_hub_settings_after_the_login_check(monkeypatch, capsys, tmp_path):
+    _patch_machine(monkeypatch, tmp_path)
     seen = []
     monkeypatch.setattr(lg, "ensure_hf_ready", lambda repo, private, **k: seen.append((repo, private)) or "me")
     assert lg.main(["--check", "--batch-size", "8", "--push", "me/kairos", "--private"]) == 0
@@ -166,8 +167,8 @@ def test_push_adds_the_hub_settings_after_the_login_check(monkeypatch, capsys):
     assert "train.hub_repo_id=me/kairos" in out and "train.hub_push_every_ckpt=true" in out and "--push" in out
 
 
-def test_a_failed_hub_check_stops_the_launch_before_the_data_and_the_training(monkeypatch, capsys):
-    _patch_machine(monkeypatch)
+def test_a_failed_hub_check_stops_the_launch_before_the_data_and_the_training(monkeypatch, capsys, tmp_path):
+    _patch_machine(monkeypatch, tmp_path)
     monkeypatch.setattr(lg, "prepare_data", lambda *a, **k: pytest.fail("data before the Hub check"))
 
     def refuse(*a, **k):
@@ -179,7 +180,7 @@ def test_a_failed_hub_check_stops_the_launch_before_the_data_and_the_training(mo
 
 
 def test_the_batch_size_is_measured_once_then_kept_for_every_resume(monkeypatch, tmp_path):
-    _patch_machine(monkeypatch)
+    _patch_machine(monkeypatch, tmp_path)
     monkeypatch.setattr(lg, "run_dir_for", lambda *a: tmp_path)
     bench = tmp_path / "bench.json"
     calls = []
@@ -201,15 +202,15 @@ def test_the_batch_size_is_measured_once_then_kept_for_every_resume(monkeypatch,
 
 
 def test_a_crash_tells_how_to_resume(monkeypatch, capsys, tmp_path):
-    _patch_machine(monkeypatch)
+    _patch_machine(monkeypatch, tmp_path)
     monkeypatch.setattr(lg, "run_dir_for", lambda *a: tmp_path)
     monkeypatch.setattr(lg, "run", lambda *a, **k: 1)
     assert lg.main(["--batch-size", "4"]) == 1
     assert "Launch the same command again" in capsys.readouterr().out
 
 
-def test_the_smoke_test_is_tiny_and_runs_without_a_gpu(monkeypatch, capsys):
-    _patch_machine(monkeypatch, gpu=None)
+def test_the_smoke_test_is_tiny_and_runs_without_a_gpu(monkeypatch, capsys, tmp_path):
+    _patch_machine(monkeypatch, tmp_path, gpu=None)
     monkeypatch.setattr(lg, "run", lambda *a, **k: pytest.fail("--check does not train"))
     assert lg.main(["--smoke", "--check"]) == 0
     out = capsys.readouterr().out

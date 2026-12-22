@@ -1,4 +1,5 @@
 import copy
+import importlib.util
 import json
 import math
 import os
@@ -226,6 +227,27 @@ def test_default_build_without_cuda_does_not_compile(built_pipeline):
 _needs_real_cuda = pytest.mark.skipif(not torch.cuda.is_available(), reason="needs a real CUDA device")
 
 
+_REAL_CUDA_IS_AVAILABLE = torch.cuda.is_available
+_REAL_HAS_TRITON = importlib.util.find_spec("triton") is not None
+
+
+@pytest.fixture(autouse=True)
+def _pretend_triton_when_cuda_mocked(monkeypatch):
+    """Compile-path tests mock CUDA availability; simulate Triton too on Windows without it."""
+    if _REAL_HAS_TRITON:
+        yield
+        return
+    real_find_spec = importlib.util.find_spec
+
+    def _find_spec(name, *args, **kwargs):
+        if name == "triton" and torch.cuda.is_available is not _REAL_CUDA_IS_AVAILABLE:
+            return object()
+        return real_find_spec(name, *args, **kwargs)
+
+    monkeypatch.setattr(pipeline_module.importlib.util, "find_spec", _find_spec)
+    yield
+
+
 @_needs_real_cuda
 def test_build_compiles_model_forward_when_cuda_available(tmp_path, model_config, text_examples, monkeypatch):
     monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
@@ -235,6 +257,13 @@ def test_build_compiles_model_forward_when_cuda_available(tmp_path, model_config
 
     assert pipe.compiled is True
     assert pipe.model_forward is not pipe.model
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="needs a real CUDA device")
+def test_compile_backend_unavailable_without_triton(monkeypatch):
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    monkeypatch.setattr("importlib.util.find_spec", lambda name: None)
+    assert pipeline_module._compile_backend_available() is False
 
 
 @_needs_real_cuda
@@ -645,7 +674,7 @@ def test_memory_gate_blends_state_t_with_external_bank(tmp_path):
     real_shape = (n_heads, head_dim, 2 * head_dim)
 
     bank = KairosMultiCache(model_config)
-    bank.caches[0].ssm_caches[layer_idx] = torch.randn(5, *real_shape)
+    bank.caches[0].ssm_caches[layer_idx] = torch.randn(5, *real_shape, device=pipe.device)
 
     out = gate_memory_bank(pipe.model, [bank], batch_size=2)
     assert out.caches[0].ssm_caches[layer_idx].shape == (2, *real_shape)
@@ -1705,6 +1734,49 @@ def test_train_calls_compute_loss_with_model_forward_not_bare_model(built_pipeli
 
     assert seen_models  # at least one training step ran
     assert all(m is built_pipeline.model_forward for m in seen_models)
+
+
+def test_nan_batch_resets_memory_gate_cache_instead_of_propagating(tmp_path, text_examples, monkeypatch):
+    """A poisoned recurrent state must be dropped on a non-finite loss, not fed to the next batch."""
+    cfg = KairosConfig(
+        d_model=32, n_heads=4, n_layers=4, num_modalities=8, attnres_block_size=2, intermediate_size=64,
+        use_memory_gate=True,
+    )
+    data_config = DataConfig(text_examples=text_examples, max_len=64, batch_size=1)
+    train_config = TrainConfig(epochs=1, save_every=100, run_dir=str(tmp_path / "run"), max_consecutive_nan=3)
+    pipe = KairosMultimodalPipeline(cfg, data_config, train_config)
+    pipe.build()
+
+    real_multi_cache = pipeline_module.KairosMultiCache
+    caches_created = []
+
+    def _poison_first_cache(config):
+        cache = real_multi_cache(config)
+        caches_created.append(cache)
+        if len(caches_created) == 1:  # a NaN lands in the recurrent state on the first batch
+            for c in cache.caches:
+                c.ssm_caches[0] = torch.full((1, 1), float("nan"))
+        return cache
+
+    real_compute_loss = pipe.hf_trainer.compute_loss
+    calls = {"n": 0}
+
+    def _compute_loss(model, batch, **kw):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return torch.tensor(float("nan"), requires_grad=True)
+        return real_compute_loss(model, batch, **kw)
+
+    monkeypatch.setattr(pipeline_module, "KairosMultiCache", _poison_first_cache)
+    monkeypatch.setattr(pipe.hf_trainer, "compute_loss", _compute_loss)
+
+    with pytest.warns(UserWarning, match="non-finite"):
+        logs = pipe.train(resume=False)
+
+    assert pipe.skipped_nonfinite_steps == 1
+    assert all(math.isfinite(row["loss"]) for row in logs)
+    assert pipe.nan_log[0]["cache_nonfinite"] is True
+    assert len(caches_created) >= 2 and not pipe._cache_nonfinite(caches_created[1])
 
 
 def test_train_skips_nonfinite_loss_batches(built_pipeline, monkeypatch):
