@@ -72,9 +72,13 @@ Any combination below is valid as long as `mae_epochs + transition_epochs + diff
 Example — one epoch of pure diffusion over the same data as `make train`, with a custom lr:
 
 ```bash
-make train NAME=diff_from_start \
-  ARGS="--set train.mae_epochs=0 --set train.transition_epochs=0 --set train.diffusion_epochs=1 --set train.lr=0.004"
+python train.py --name diff_from_start \
+  --set train.mae_epochs=0 --set train.transition_epochs=0 \
+  --set train.diffusion_epochs=1 --set train.lr=0.004
 ```
+
+`make train NAME=... ARGS="--set ..."` is a thin wrapper that runs the same `kairos pretrain` command; the two forms are equivalent,
+so every `--set` below works identically from `python train.py`.
 
 Notes:
 
