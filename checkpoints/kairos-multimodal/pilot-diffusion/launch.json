@@ -1,0 +1,17 @@
+{
+ "batch_size": 32,
+ "name": "pilot-diffusion",
+ "config": "configs/pretrain_real.yaml",
+ "push": null,
+ "overrides": [
+  "train.compile_model=false",
+  "data.num_workers=0",
+  "train.plain_ce_batches=4",
+  "train.mae_epochs=0",
+  "train.transition_epochs=0",
+  "data.batch_size=32"
+ ],
+ "gpu": "NVIDIA GeForce RTX 5060 Ti",
+ "torch": "2.16.0+cu132",
+ "started": "2026-12-22 18:13:46"
+}
