@@ -213,13 +213,7 @@ class KairosMultiCache(DynamicCache):
 
 
 class KairosMemoryGate(nn.Module):
-    """Non-expansive convex gate over a memory bank.
-
-    Low-rank scores select a convex combination of the actual memory states (never a free readout
-    projection), then a learned sigmoid gate blends it with `state_t`. Because both operations are
-    convex, ||out|| <= max(||state_t||, max_i ||memory_i||) by construction: a bad training step
-    cannot make the recurrent state explode across batches.
-    """
+    """Non-expansive convex gate over a memory bank: low-rank scores mix the real memory states convexly, then a sigmoid blends with state_t."""
 
     def __init__(self, state_dim, bottleneck_dim=None):
         super().__init__()
