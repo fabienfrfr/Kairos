@@ -69,6 +69,8 @@ from .utils import (
     training_summary,
 )
 
+_CACHE_ABS_MAX = 1e3  # bound on committed recurrent states, far above their normal magnitude (~30)
+
 
 @dataclass
 class DataConfig:
@@ -964,16 +966,22 @@ class KairosMultimodalPipeline:
         self.metrics.event("start", **record)
 
     # ---------------------------------------------------------- overfit test
-    def _optimizer_step(self, loss: torch.Tensor, optimizer: torch.optim.Optimizer, scheduler) -> None:
-        """AMP backward + grad clip + optimizer/scheduler step, shared by train and overfit_test."""
+    def _optimizer_step(self, loss: torch.Tensor, optimizer: torch.optim.Optimizer, scheduler) -> bool:
+        """AMP backward + grad clip + optimizer/scheduler step; returns False if grads were non-finite."""
         self.scaler.scale(loss).backward()
         self.scaler.unscale_(optimizer)
-        torch.nn.utils.clip_grad_norm_(self.model.parameters(), max_norm=self.train_config.grad_clip)
+        grad_norm = torch.nn.utils.clip_grad_norm_(self.model.parameters(), max_norm=self.train_config.grad_clip)
+        if not bool(torch.isfinite(grad_norm)):
+            # Never apply NaN/Inf gradients: one such step corrupts the weights permanently.
+            optimizer.zero_grad(set_to_none=True)
+            self.scaler.update()
+            return False
         self.scaler.step(optimizer)
         self.scaler.update()
         scheduler.step()
         if self.model_config.use_moe and self.train_config.moe_bias_update_rate:
             update_moe_bias(self.model, self.train_config.moe_bias_update_rate)
+        return True
 
     def overfit_test(
         self,
@@ -1241,6 +1249,34 @@ class KairosMultimodalPipeline:
         prev_cache = None
         use_memory_gate = getattr(self.model_config, "use_memory_gate", False)
 
+        def _skip_nonfinite(loss_val, batch, cache_params, diag, cache_is_bad):
+            nonlocal skipped_nonfinite, consecutive_nan, prev_cache
+            skipped_nonfinite += 1
+            consecutive_nan += 1
+            self._last_nonfinite_batch = batch
+            self._last_nonfinite_cache = cache_params.clone() if cache_params is not None else None
+            # never carry a poisoned recurrent state into the next batch
+            prev_cache = None
+            info = {**(diag or {})}
+            if use_memory_gate and cache_is_bad:
+                info["cache_nonfinite"] = True
+            self.nan_log.append({"step": self.global_step + 1, "loss": loss_val, **info})
+            warnings.warn(
+                f"non-finite loss ({loss_val}) at step {self.global_step + 1}, skipping batch "
+                f"(diagnostics: {info}); see pipe.nan_log for the full list",
+                stacklevel=2,
+            )
+            if progress_callback is not None:
+                progress_callback(self.global_step, total_steps, loss_val)
+            if consecutive_nan >= tc.max_consecutive_nan:
+                source = self.locate_nan_source()
+                raise RuntimeError(
+                    f"{consecutive_nan} consecutive non-finite batches at step "
+                    f"{self.global_step + 1} — training is not converging, aborting instead of "
+                    f"looping silently. Last diagnostics: {info}. First non-finite module: "
+                    f"{source}. Full history in pipe.nan_log."
+                )
+
         if self.is_main_process:
             self.metrics = MetricsLog(self.ckpt_dir.parent / "metrics.jsonl")
             self._log_start(start_epoch, resumed=start_epoch > 1 or self.global_step > 0, total_steps=total_steps)
@@ -1306,46 +1342,21 @@ class KairosMultimodalPipeline:
                         loss_reduced = loss.detach().clone()
                         dist.all_reduce(loss_reduced, op=dist.ReduceOp.SUM)
                         loss_val = float(loss_reduced / self.world_size)
-                    if not math.isfinite(loss_val):
-                        # a corrupted batch can spike the loss; skip it
-                        skipped_nonfinite += 1
-                        consecutive_nan += 1
-                        self._last_nonfinite_batch = batch
-                        self._last_nonfinite_cache = cache_params.clone() if cache_params is not None else None
-                        # never carry a poisoned recurrent state into the next batch
-                        prev_cache = None
-                        diag = getattr(self.hf_trainer, "last_loss_diagnostics", None)
-                        diag = {**(diag or {})}
-                        if use_memory_gate and cache_nonfinite:
-                            diag["cache_nonfinite"] = True
-                        self.nan_log.append({"step": self.global_step + 1, "loss": loss_val, **diag})
-                        warnings.warn(
-                            f"non-finite loss ({loss_val}) at step {self.global_step + 1}, skipping batch "
-                            f"(diagnostics: {diag}); see pipe.nan_log for the full list",
-                            stacklevel=2,
-                        )
-                        if progress_callback is not None:
-                            progress_callback(self.global_step, total_steps, loss_val)
-                        if consecutive_nan >= tc.max_consecutive_nan:
-                            source = self.locate_nan_source()
-                            raise RuntimeError(
-                                f"{consecutive_nan} consecutive non-finite batches at step "
-                                f"{self.global_step + 1} — training is not converging, aborting instead of "
-                                f"looping silently. Last diagnostics: {diag}. First non-finite module: "
-                                f"{source}. Full history in pipe.nan_log."
-                            )
+                    diag = getattr(self.hf_trainer, "last_loss_diagnostics", None)
+                    cache_after_nonfinite = use_memory_gate and self._cache_nonfinite(cache_params)
+                    if not math.isfinite(loss_val) or cache_after_nonfinite:
+                        _skip_nonfinite(loss_val, batch, cache_params, diag, cache_nonfinite or cache_after_nonfinite)
                         continue
                     consecutive_nan = 0
                     if use_memory_gate:
-                        # commit the recurrent state only after the loss is known to be finite
-                        for scale_cache in cache_params.caches:
-                            for layer_idx, s in enumerate(scale_cache.ssm_caches):
-                                if s is not None:
-                                    scale_cache.ssm_caches[layer_idx] = s.detach()
+                        # commit a bounded, finite recurrent state only after the loss is known to be finite
+                        self._sanitize_cache(cache_params)
                         prev_cache = cache_params
                         self._last_nonfinite_cache = None
 
-                    self._optimizer_step(loss, self.optimizer, self.scheduler)
+                    if not self._optimizer_step(loss, self.optimizer, self.scheduler):
+                        _skip_nonfinite(float("nan"), batch, cache_params, diag, False)
+                        continue
 
                     epoch_loss += loss_val
                     self._cursor = (batches_done, epoch_loss)
@@ -1524,6 +1535,24 @@ class KairosMultimodalPipeline:
             raise RuntimeError(f"DDP job finished but no {res_path} was written")
         with res_path.open("rb") as f:
             return pickle.load(f)
+
+    @staticmethod
+    def _sanitize_cache(cache: KairosMultiCache) -> None:
+        """Detach and bound every recurrent tensor in place so one bad step cannot poison later batches."""
+        for scale_cache in cache.caches:
+            for states in (
+                scale_cache.ssm_caches,
+                scale_cache.conv_caches,
+                scale_cache._key_cache,
+                scale_cache._value_cache,
+            ):
+                items = enumerate(states) if isinstance(states, list) else states.items()
+                for idx, s in list(items):
+                    if s is not None:
+                        states[idx] = (
+                            torch.nan_to_num(s.detach(), nan=0.0, posinf=0.0, neginf=0.0)
+                            .clamp(-_CACHE_ABS_MAX, _CACHE_ABS_MAX)
+                        )
 
     @staticmethod
     def _cache_nonfinite(cache: KairosMultiCache | None) -> bool:

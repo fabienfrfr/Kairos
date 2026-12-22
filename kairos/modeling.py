@@ -251,10 +251,17 @@ def gate_memory_bank(model, memory_caches: list, batch_size: int) -> "KairosMult
                     parts.append(s.reshape(s.shape[0], -1))
             if not parts:
                 continue
-            memory = torch.cat(parts, dim=0)
+            memory = torch.nan_to_num(torch.cat(parts, dim=0), nan=0.0, posinf=0.0, neginf=0.0)
             state_t = memory.new_zeros(batch_size, memory.shape[1])
             blended = gate(state_t, memory)
-            new_cache.caches[scale_idx].ssm_caches[layer_idx] = blended.reshape(batch_size, *per_row_shape)
+            # The gate's `up` projection is unconstrained: a gain > 1 would amplify the recurrent state
+            # exponentially across batches until bf16 overflows. Keep the scale of `memory` with a decay.
+            mem_scale = memory.float().norm(dim=-1).amax().clamp(min=1e-6)
+            blend_scale = blended.float().norm(dim=-1).amax().clamp(min=1e-6)
+            blended = torch.nan_to_num(blended * (0.9 * mem_scale / blend_scale), nan=0.0, posinf=0.0, neginf=0.0)
+            new_cache.caches[scale_idx].ssm_caches[layer_idx] = blended.reshape(batch_size, *per_row_shape).to(
+                memory.dtype
+            )
     return new_cache
 
 

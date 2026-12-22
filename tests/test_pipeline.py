@@ -1779,6 +1779,43 @@ def test_nan_batch_resets_memory_gate_cache_instead_of_propagating(tmp_path, tex
     assert len(caches_created) >= 2 and not pipe._cache_nonfinite(caches_created[1])
 
 
+def test_memory_gate_does_not_amplify_recurrent_state():
+    """The gate must be contractive across batches: a gain > 1 makes the cache explode to NaN."""
+    from kairos.modeling import KairosDiffusionFM, KairosMultiCache, gate_memory_bank
+
+    cfg = KairosConfig(d_model=32, n_heads=2, n_layers=2, use_memory_gate=True)
+    model = KairosDiffusionFM(cfg)
+    bank = KairosMultiCache(cfg)
+    layer = model.backbones[0].deltanet_layer_indices[0]
+    head_dim = cfg.hidden_size // cfg.num_attention_heads
+    real_shape = (cfg.num_attention_heads, head_dim, 2 * head_dim)
+    bank.caches[0].ssm_caches[layer] = torch.full((2, *real_shape), 25.0)
+    bank.caches[0].ssm_caches[layer][0, 0, 0, 0] = 1000.0  # a large state must stay bounded
+
+    state = bank
+    for _ in range(6):
+        state = gate_memory_bank(model, [state], batch_size=2)
+        assert torch.isfinite(state.caches[0].ssm_caches[layer]).all()
+        assert float(state.caches[0].ssm_caches[layer].detach().abs().max()) <= 1000.0
+
+
+def test_optimizer_step_skips_nonfinite_gradients(built_pipeline, monkeypatch):
+    """A NaN gradient must not be applied to the weights."""
+    before = {n: p.detach().clone() for n, p in built_pipeline.model.named_parameters()}
+    first_param = next(iter(built_pipeline.model.parameters()))
+    loss = first_param.sum() * 0.0
+    real_backward = torch.Tensor.backward
+
+    def _poison_backward(tensor, *args, **kwargs):
+        real_backward(tensor, *args, **kwargs)
+        first_param.grad.fill_(float("nan"))
+
+    monkeypatch.setattr(torch.Tensor, "backward", _poison_backward)
+    assert built_pipeline._optimizer_step(loss, built_pipeline.optimizer, built_pipeline.scheduler) is False
+    for name, param in built_pipeline.model.named_parameters():
+        assert torch.equal(param.detach(), before[name])
+
+
 def test_train_skips_nonfinite_loss_batches(built_pipeline, monkeypatch):
     real_compute_loss = built_pipeline.hf_trainer.compute_loss
     calls = {"n": 0}
