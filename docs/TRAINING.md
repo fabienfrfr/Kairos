@@ -182,4 +182,22 @@ configuration (8e-3) was tuned on a 30-step CPU start at batch 4; another batch 
 
 Resume is exact up to float noise: `last.pt` stores the epoch, the number of batches already trained on in it, the random states, and the
 token counter; the epoch order is seeded (`data.seed`) and the pipeline is seeded when it is built (`train.seed`), so a new launch rebuilds
-the same dataset and the same initial weights. `train.max_steps` stops a run after that many steps and leaves it resumable.
+the same dataset and the same initial weights. `train.max_steps` stops a run after that many steps and leaves it resumable. The batch size
+of the first launch is kept, because the position in the epoch is counted in batches; a resumed loss matches an uninterrupted run to about
+1e-4 (relative), not bit for bit.
+
+## Pushing, logging and reporting
+
+`python train.py --push USER/REPO` pushes every checkpoint, the loss log and the final model. Before training it checks that a push can
+work: `huggingface_hub`, a valid token with write access, the repo (created if needed); if nobody is logged in it starts the Hugging Face
+login right there (or asks for `HF_TOKEN` when there is no terminal). Without `--push` everything stays local; with a repo set, a new
+machine resumes from the Hub if it has no local checkpoint.
+
+Every launch appends to `checkpoints/kairos-multimodal/<name>/metrics.jsonl`: the loss and learning rate of every step, and at every
+evaluation the plain cross-entropy by modality on training windows and on unseen rows, with the unigram floors. These are the numbers for
+the paper. `python train.py --report` packs it into `report_<name>.zip` (summary, `steps.csv`, `evals.csv`, a plot, the raw log): send that file.
+
+Native Windows has no official Triton, so the launcher selects eager attention, turns `torch.compile` off and runs the gated DeltaNet on
+its pure-PyTorch fallback: same results, slower. On Linux or WSL2, `uv sync --extra fast-attn` gives the fused kernels. The CUDA path,
+Windows and the Hugging Face push have been checked only with unit tests (no GPU, no Windows machine, no Hub token were available); the
+CPU smoke test, the resume and the report were run end to end.
