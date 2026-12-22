@@ -1,0 +1,15 @@
+{
+ "batch_size": 32,
+ "name": "pilot-mae-transition-diffusion",
+ "config": "configs/pretrain_real.yaml",
+ "push": null,
+ "overrides": [
+  "train.compile_model=false",
+  "data.num_workers=0",
+  "train.plain_ce_batches=4",
+  "data.batch_size=32"
+ ],
+ "gpu": "NVIDIA GeForce RTX 5060 Ti",
+ "torch": "2.16.0+cu132",
+ "started": "2026-12-22 21:30:16"
+}
