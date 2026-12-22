@@ -53,6 +53,39 @@ the config to use another `owner/repo@branch`). To train from the Hub or from lo
 | `eval_every`, `save_every`, `last_ckpt_every` | 100, 400, 50 steps | evaluation, checkpoints, resume point |
 | `hub_repo_id` | null | no push; set it (and drop `--no-push`) to publish |
 
+## Training modes: every curriculum variant
+
+The "curriculum" is one schedule, not three runs: `trainer.stage_mask_schedule` maps the global step to the active `(mask_p_max,
+mask_reweight)` pair as a pure function of the persisted step — resuming never loses or reorders a stage. Stage lengths are counted
+in epochs; an epoch is one pass over all windows (`steps_per_epoch = ceil(windows / batch_size)`, divided by the GPU count under DDP).
+Any combination below is valid as long as `mae_epochs + transition_epochs + diffusion_epochs > 0` (enforced at launch).
+
+| Mode | Exact settings | What the schedule does |
+|---|---|---|
+| **Diffusion from start** (pure masked diffusion, no curriculum) | `--set train.mae_epochs=0 --set train.transition_epochs=0 --set train.diffusion_epochs=N` — or the deprecated shortcut `--set train.epochs=N`, which rewrites the three keys to `(0, 0, N)` | From step 0, flat at the targets (`mask_p_max`, `mask_reweight`). This is what `configs/pretrain_full.yaml` runs ("1 epoch, no curriculum"). |
+| **MAE only** (fixed-rate corruption, never reaches diffusion) | `--set train.mae_epochs=N --set train.transition_epochs=0 --set train.diffusion_epochs=0` | The whole run stays at `(mask_mae_p_max, mask_reweight=False)` — cheap and stable by design. |
+| **MAE → diffusion, no ramp** (hard switch after the MAE phase) | `--set train.mae_epochs=N --set train.transition_epochs=0 --set train.diffusion_epochs=M` | `transition_steps = 0` makes the schedule jump straight from the MAE values to the targets at step `mae_steps`; covered by `test_train_zero_transition_epochs_jumps_straight_from_mae_to_diffusion`. |
+| **Transition → diffusion** (ramp without an MAE phase) | `--set train.mae_epochs=0 --set train.transition_epochs=N --set train.diffusion_epochs=M` | No flat MAE phase; the ramp still starts from `mask_mae_p_max` and climbs to the targets over N epochs. |
+| **MAE → transition only** (no diffusion stage) | `--set train.mae_epochs=N --set train.transition_epochs=M --set train.diffusion_epochs=0` | Ends on the target values right after the ramp; useful for short pilots of one regime change. |
+| **Full curriculum** (default of `configs/pretrain_real.yaml`) | `mae_epochs: 1, transition_epochs: 1, diffusion_epochs: 2` | MAE at `(0.3, off)` → linear ramp → flat diffusion at `(1.0, on)`. |
+
+Example — one epoch of pure diffusion over the same data as `make train`, with a custom lr:
+
+```bash
+make train NAME=diff_from_start \
+  ARGS="--set train.mae_epochs=0 --set train.transition_epochs=0 --set train.diffusion_epochs=1 --set train.lr=0.004"
+```
+
+Notes:
+
+- Never mix `epochs` with the three stage keys in one launch: `epochs` is applied after them and overwrites whatever they hold.
+- The loss definition changes at every regime change (plain CE at `(p, reweight off)`, `1/p`-weighted CE at diffusion targets), so it is
+  not comparable across stages — see "Reading the run" below.
+- The knobs of each regime live in `TrainConfig`: `mask_mae_p_max` / `mask_reweight` (stage 1), `mask_p_max` / `mask_reweight`
+  (diffusion targets; `mask_reweight` is also accepted as a float in [0, 1], which interpolates the weighting smoothly instead of
+  switching it), `mask_path: linear|cubic` (the flow path of p; cubic = noised proportion grows as t³), `noise_kind: uniform|mask`
+  (random byte vs `<MASK>` token), `mask_sampling: uniform|stratified|antithetic`.
+
 ## Reading the run
 
 - The loss in the logs changes definition by stage (plain CE in the MAE stage, a `1/p`-weighted CE in the diffusion stage), so its

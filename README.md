@@ -141,8 +141,9 @@ CPU smoke test, the resume and the report were run end to end.
 3. Push: `pipe.push_to_hub("ffurfaro/kairos")` (native HF format, checkpoints, TensorBoard run, model card).
 
 Training base: `make train` launches the multimodal training from `configs/pretrain_real.yaml` (lr, scale factors and data settings
-chosen on the real rows), `make eval-checkpoint CKPT=...` gives the plain CE per modality of a checkpoint; commands, resume and
-overrides are in `docs/TRAINING.md`.
+chosen on the real rows), `make eval-checkpoint CKPT=...` gives the plain CE per modality of a checkpoint; commands, resume,
+overrides and every training mode (diffusion from start, MAE-only, transition→diffusion, full curriculum) are in
+[`docs/TRAINING.md`](docs/TRAINING.md).
 
 Datasets without Hugging Face access: `make datasets-branch` publishes both datasets as a branch of this repository, and
 `hf_data.github: <user>/<repo>@datasets` (see `configs/pretrain_sample_github.yaml`) or
