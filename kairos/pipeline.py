@@ -277,7 +277,8 @@ def _compile_backend_available() -> bool:
 def init_distributed() -> bool:
     """Initializes the torch.distributed process group from torchrun env vars; True if DDP."""
     if dist.is_available() and not dist.is_initialized() and "WORLD_SIZE" in os.environ:
-        backend = "nccl" if torch.cuda.is_available() else "gloo"
+        # NCCL is the fast path, but some Windows CUDA builds ship without it; gloo still works
+        backend = "nccl" if torch.cuda.is_available() and dist.is_nccl_available() else "gloo"
         dist.init_process_group(backend=backend, timeout=datetime.timedelta(minutes=30))
         return True
     return False
@@ -493,8 +494,10 @@ class KairosMultimodalPipeline:
             self.rank = int(os.environ.get("RANK", "0"))
             self.local_rank = int(os.environ.get("LOCAL_RANK", "0"))
             if torch.cuda.is_available():
-                torch.cuda.set_device(self.local_rank)
-                self.device = f"cuda:{self.local_rank}"
+                # share GPUs when there are more ranks than devices; DDP still syncs every rank
+                self.gpu_index = self.local_rank % max(torch.cuda.device_count(), 1)
+                torch.cuda.set_device(self.gpu_index)
+                self.device = f"cuda:{self.gpu_index}"
             if not dist.is_initialized():
                 raise RuntimeError("distributed env present but process group failed to initialize")
 
@@ -553,7 +556,7 @@ class KairosMultimodalPipeline:
             forward_module = torch.compile(self.model) if should_compile else self.model
             self.model_forward = DDP(
                 forward_module,
-                device_ids=[self.local_rank] if torch.cuda.is_available() else None,
+                device_ids=[self.gpu_index] if torch.cuda.is_available() else None,
                 find_unused_parameters=True,
             )
         else:
