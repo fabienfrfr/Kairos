@@ -39,7 +39,7 @@ if pipe.is_main_process:
 else:
     assert len(rows) == 0
 
-# clean completion deletes last.pt; simulate an interrupted run instead
+# last.pt survives a clean finish but its cursor sits at the very end; write a mid-epoch state instead so epoch 2 resumes properly
 if pipe.is_main_process:
     pipe._save(run_dir / "checkpoints" / "last.pt", 0.0, epoch=2)
 dist.barrier()

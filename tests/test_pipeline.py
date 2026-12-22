@@ -1584,11 +1584,11 @@ def test_train_flushes_pending_checkpoint_before_hub_push(tmp_path, model_config
     assert any(b for name, b in uploaded_bytes.items() if name.endswith("last.pt"))
 
 
-def test_train_unlinks_last_ckpt_only_after_pending_write_lands(built_pipeline):
-    """Regression test: unlink() must flush pending writes first, not race the final async save."""
+def test_train_flushes_last_ckpt_writes_before_finishing(built_pipeline):
+    """Regression test: train() must flush pending async writes at completion, not race the final save."""
     built_pipeline.train()
 
-    assert not (built_pipeline.ckpt_dir / "last.pt").exists()
+    assert (built_pipeline.ckpt_dir / "last.pt").exists()  # kept on disk even after a clean finish
     assert built_pipeline._pending_ckpt_futures == []
 
 
@@ -2147,6 +2147,28 @@ def test_last_ckpt_written_every_step(built_pipeline, monkeypatch):
     # last.pt is rewritten after every step: any crash mid-run is resumable from the latest state
     last_pt_saves = save_calls.count("last.pt")
     assert last_pt_saves >= len(built_pipeline.log_rows)
+
+
+def test_best_plain_ce_gated_to_diffusion_stage(built_pipeline, monkeypatch):
+    """MAE-phase evaluations never take the best.pt slot; selection opens at the diffusion stage."""
+
+    def fake(self, loader, n, **kw):
+        return {"all": 2.5}
+
+    monkeypatch.setattr(pipeline_module, "plain_ce_by_modality", fake)
+    built_pipeline.train_config.plain_ce_batches = 2
+    built_pipeline._diffusion_start = 10
+
+    # before the diffusion stage starts, even a very low plain CE does not move best_plain_ce
+    built_pipeline._log_eval_metrics(9, {"loss": 3.0, "batches": 1})
+    assert not math.isfinite(built_pipeline.best_plain_ce)
+    assert not (built_pipeline.ckpt_dir / "best.pt").exists()
+
+    # once diffusion runs, the same criterion takes the slot and writes best.pt
+    built_pipeline._log_eval_metrics(10, {"loss": 2.6, "batches": 1})
+    assert built_pipeline.best_plain_ce == 2.5
+    built_pipeline._flush_checkpoint_writes()  # best.pt is written asynchronously (wait=False)
+    assert (built_pipeline.ckpt_dir / "best.pt").exists()
 
 
 @pytest.mark.slow

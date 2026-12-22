@@ -109,14 +109,14 @@ def test_apply_run_name_sets_sibling_run_dir_and_hub_subfolder():
 
     out = _apply_run_name(cfg, "d64-e7")
 
-    assert out["train"]["run_dir"] == "checkpoints/kairos-multimodal/d64-e7"
+    assert Path(out["train"]["run_dir"]) == Path("checkpoints/kairos-multimodal/d64-e7")
     assert out["train"]["hub_subfolder"] == "d64-e7"
 
 
 def test_apply_run_name_without_configured_run_dir_uses_default_parent():
     out = _apply_run_name({}, "exp1")
 
-    assert out["train"]["run_dir"].endswith("/exp1")
+    assert Path(out["train"]["run_dir"]).name == "exp1"
     assert out["train"]["hub_subfolder"] == "exp1"
 
 

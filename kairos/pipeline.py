@@ -393,8 +393,10 @@ class KairosMultimodalPipeline:
         self.eval_log_rows: list[dict] = []
         self.best_loss: float = float("inf")
         self.best_eval_loss: float = float("inf")
-        # stage-independent best-criterion: plain CE (linear path, no reweight), comparable across curriculum stages
+        # stage-independent best-criterion: plain CE (linear path, no reweight), comparable across curriculum stages.
+        # Candidates are gated to the diffusion stage (_diffusion_start): an early MAE-phase low is never selected.
         self.best_plain_ce: float = float("inf")
+        self._diffusion_start: int | None = None
         self._current_epoch: int = 1
         self.global_step: int = 0
         self.stability = NonFinitePolicy(train_config.max_consecutive_nan)
@@ -948,12 +950,16 @@ class KairosMultimodalPipeline:
                 "train": plain_ce_by_modality(self, self._probe_loader(), n),
                 "heldout": plain_ce_by_modality(self, self.eval_loader, n),
             }
-            # best.pt picks the lowest plain CE across every evaluation point: held-out first (generalization),
-            # training windows as fallback — both stay comparable when the curriculum switches stages, unlike raw loss
+            # best.pt picks the lowest plain CE among evaluations in the diffusion stage: held-out first
+            # (generalization), training windows as fallback — both stay comparable when the curriculum switches stages,
+            # unlike raw loss; earlier MAE/transition evaluations never take the slot (see `in_diffusion` below)
             criterion = record["plain_ce"]["heldout"].get("all")
             if criterion is None:
                 criterion = record["plain_ce"]["train"].get("all")
-            if isinstance(criterion, (int, float)) and criterion < self.best_plain_ce:
+            # only diffusion-stage weights are valid best.pt candidates: the MAE/transition losses run on a different
+            # objective, so their (lower) plain CE must not win the slot — until that stage actually starts, nothing moves
+            in_diffusion = self._diffusion_start is None or step >= self._diffusion_start
+            if in_diffusion and isinstance(criterion, (int, float)) and criterion < self.best_plain_ce:
                 self.best_plain_ce = float(criterion)
                 self._save(self.ckpt_dir / "best.pt", criterion, self._current_epoch, wait=False)
                 tc = self.train_config
@@ -1273,6 +1279,9 @@ class KairosMultimodalPipeline:
         mae_steps = tc.mae_epochs * len(self.loader)
         transition_steps = tc.transition_epochs * len(self.loader)
         self.curriculum_bounds = (mae_steps, transition_steps)
+        # first step at which the diffusion stage begins (same convention as trainer.stage_name_at); None when the run has no
+        # diffusion stage at all, in which case best.pt falls back to ungated selection
+        self._diffusion_start = None if tc.diffusion_epochs <= 0 else mae_steps + transition_steps
         # eval_every (steps) wins if set explicitly; else derive from eval_every_epochs
         if tc.eval_every > 0:
             eval_every_steps = tc.eval_every
@@ -1441,9 +1450,10 @@ class KairosMultimodalPipeline:
                     self.writer.add_scalar("train/epoch_avg_loss", avg_loss, epoch)
                     if avg_loss < self.best_loss:
                         self.best_loss = avg_loss  # tracked per run; not a selection criterion when plain CE exists
-                        if not math.isfinite(self.best_plain_ce):
-                            # no evaluation ever produced a plain CE: fall back to the old raw-loss criterion,
-                            # otherwise best.pt is picked on comparable plain-CE values (see _log_eval_metrics)
+                        in_diffusion = self._diffusion_start is None or self.global_step >= self._diffusion_start
+                        if not math.isfinite(self.best_plain_ce) and in_diffusion:
+                            # no evaluation ever produced a plain CE: fall back to the old raw-loss criterion, gated on
+                            # the diffusion stage like the plain-CE path (see _log_eval_metrics)
                             self._save(self.ckpt_dir / "best.pt", avg_loss, epoch)
                             if tc.hub_repo_id and tc.hub_push_every_ckpt:
                                 self._push_checkpoint_to_hub(self.ckpt_dir / "best.pt")
@@ -1455,8 +1465,10 @@ class KairosMultimodalPipeline:
                     )  # cursor = the batch just trained on: resume continues from there
                     print(f"stopped at max_steps={tc.max_steps}; rerun the same command to continue")
             elif self.is_main_process:
-                self._flush_checkpoint_writes()  # last_ckpt's last async write must land before unlink
-                last_ckpt.unlink(missing_ok=True)  # finished cleanly: nothing to resume
+                # last.pt stays on disk even after a clean finish (never unlink it): the run folder always carries the
+                # final state, so weights syncs and evaluations never need to look elsewhere; rerunning the same command
+                # on a finished run is a no-op that lands straight at the end
+                self._flush_checkpoint_writes()
             finished = not stopped
             # final eval on the converged weights (skip if the last step already evaluated)
             if eval_every_steps > 0 and self.global_step % eval_every_steps != 0:

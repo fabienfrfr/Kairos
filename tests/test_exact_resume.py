@@ -106,7 +106,7 @@ def test_max_steps_stops_a_run_resumably_and_the_next_launch_finishes_it(tmp_pat
     assert [s for s, _ in after] == [s for s, _ in losses[3:]]
     for (_, got), (_, want) in zip(after, losses[3:], strict=True):
         assert got == pytest.approx(want, rel=1e-4)
-    assert not (tmp_path / "run" / "checkpoints" / "last.pt").exists()  # finished cleanly
+    assert (tmp_path / "run" / "checkpoints" / "last.pt").exists()  # last.pt is never unlinked: a clean finish leaves the final state behind too
 
 
 def test_two_pipelines_built_with_the_same_seed_start_from_the_same_weights(

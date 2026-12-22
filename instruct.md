@@ -1,6 +1,6 @@
 # Instruct
 
-Récupérer le projet complet depuis le dépôt [fabienfrfr/Kairos](https://github.com/fabienfrfr/Kairos).
+Le dépôt [fabienfrfr/Kairos](https://github.com/fabienfrfr/Kairos) contient des fichiers lourds (poids, datasets). Ne pas le cloner/télécharger en entier : préférer un checkout sparse ou la lecture ciblée des fichiers nécessaires ; ne récupérer le projet complet que s'il est nécessaire.
 
 ## Workflow Initial
 1. Lister les fichiers du projet
