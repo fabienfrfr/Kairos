@@ -53,6 +53,31 @@ def test_batch_size_is_the_fastest_that_leaves_memory_to_spare():
         lg.pick_batch_size([{"batch_size": 2, "oom": True}], total_mb=8 * 1024)
 
 
+def test_changed_hyperparameters_fork_off_an_existing_run_folder(tmp_path):
+    # same derived name as before, but train.lr changed -> the folder must fork instead of silently resuming
+    stages = ["--set", "train.mae_epochs=0", "--set", "train.transition_epochs=0", "--set", "train.diffusion_epochs=1"]
+    run_dir = ["--set", f"train.run_dir={tmp_path / 'runs' / 'pilot-diffusion'}"]
+    argv = stages + run_dir + ["--set", "train.lr=0.003"]
+
+    cfg = lg.merged_config("configs/pretrain_real.yaml", argv)
+    assert lg.base_run_name(cfg) == "pilot-diffusion"
+    (tmp_path / "runs/pilot-diffusion").mkdir(parents=True)
+    (tmp_path / "runs/pilot-diffusion/training_config.json").write_text(
+        json.dumps({"model_config": cfg["model"], "train_config": {**cfg["train"], "lr": 0.01}, "data_config": cfg["data"]}, default=str)
+    )
+
+    assert lg._experiment_diff(cfg, json.loads((tmp_path / "runs/pilot-diffusion/training_config.json").read_text())) == [
+        ("train.lr", 0.003)
+    ]
+    assert _opts(*argv).name == "pilot-diffusion-lr0.003"
+
+    # unchanged config -> same name, plain resume
+    (tmp_path / "runs/pilot-diffusion/training_config.json").write_text(
+        json.dumps({"model_config": cfg["model"], "train_config": cfg["train"], "data_config": cfg["data"]}, default=str)
+    )
+    assert _opts(*argv).name == "pilot-diffusion"
+
+
 def test_the_training_command_resumes_by_itself_and_pushes_only_when_asked():
     cmd = lg.train_command("configs/pretrain_real.yaml", "real_01", ["data.batch_size=8"], push=False)
     assert cmd[3:8] == ["pretrain", "configs/pretrain_real.yaml", "--name", "real_01", "--no-push"]

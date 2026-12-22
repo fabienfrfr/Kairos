@@ -180,17 +180,106 @@ def _scope_tag(cfg: dict) -> str:
     return "pilot" if pct < 10 else "full"
 
 
-def auto_run_name(config: str, overrides: list[str]) -> str | None:
-    """Builds `<scope>-<stage1>-...` (e.g. `full-diffusion`, `pilot-mae-transition-diffusion`) from the merged config so a run is
-    named after what it trains and how much data it sees; returns None when no stage is active (caller falls back)."""
+def merged_config(config: str, overrides: list[str]) -> dict:
+    """The raw config with the --set overrides applied (no run name yet); used to derive a run name."""
     from .cli import _apply_overrides, _load_raw_config
 
     path = Path(config) if Path(config).is_absolute() else ROOT / config
-    cfg = _apply_overrides(_load_raw_config(path), overrides or [])
+    return _apply_overrides(_load_raw_config(path), overrides or [])
+
+
+def base_run_name(cfg: dict) -> str | None:
+    """`<scope>-<stage1>-...` (e.g. `full-diffusion`, `pilot-mae-transition-diffusion`): what the run trains and how much data it
+    sees; None when no stage is active (caller falls back to the historic default)."""
     stages = _stage_mix(cfg)
     if not stages:
         return None
     return f"{_scope_tag(cfg)}-" + "-".join(stages)
+
+
+# keys whose value changing must NOT fork the run into a new folder: bookkeeping and cadence, not experiment identity
+_RESUME_VOLATILE = {
+    "run_dir",
+    "hub_repo_id",
+    "hub_private",
+    "hub_push_every_ckpt",
+    "max_steps",
+    "epochs",  # deprecated alias of the stage keys, rewritten by TrainConfig.__post_init__
+    "save_every",
+    "eval_every",
+    "eval_batches",
+    "last_ckpt_every",
+    "plain_ce_batches",
+}
+
+_MISSING = object()
+
+
+def _norm(value: object) -> str:
+    """JSON-safe comparable form of a config value (floats normalized, containers sorted, None and absent identical)."""
+    if value is _MISSING or value is None:
+        return ""
+    if isinstance(value, float):
+        return repr(round(value, 12))
+    if isinstance(value, (dict, list)):
+        import json as _json
+
+        return _json.dumps(value, sort_keys=True)
+    return str(value)
+
+
+def _experiment_diff(cfg: dict, saved: dict) -> list[tuple[str, object]]:
+    """Sorted `(section.key, new value)` pairs where the launch differs from the training_config.json of an existing run with
+    the same name. Only keys the launch config actually sets are compared (saved defaults never match against thin yaml), and
+    bookkeeping keys never count, so this answers exactly one question: is this a different experiment?"""
+    sections = {"train": ("train_config", _RESUME_VOLATILE), "data": ("data_config", set()), "model": ("model_config", set())}
+    diffs: list[tuple[str, object]] = []
+    for section, (saved_key, skip) in sections.items():
+        mine = cfg.get(section) or {}
+        theirs = saved.get(saved_key)
+        theirs = theirs if isinstance(theirs, dict) else {}
+        for key in sorted(mine):
+            if key in skip:
+                continue
+            if _norm(mine[key]) != _norm(theirs.get(key, _MISSING)):
+                diffs.append((f"{section}.{key}", mine[key]))
+    return diffs
+
+
+def _diff_suffix(diffs: list[tuple[str, object]]) -> str:
+    """Compact `-key value` tags for up to two differing keys (`-lr0.003`, `-batch_size64`), plus `-x<n>` when more differ."""
+    if not diffs:
+        return ""
+
+    def fmt(value: object) -> str:
+        text = _norm(value)
+        return text[:24] if len(text) > 24 else text
+
+    tags = [f"{key.rsplit('.', 1)[-1]}{fmt(value)}" for key, value in diffs[:2]]
+    suffix = "-" + "-".join(tags)
+    return suffix + f"-x{len(diffs)}" if len(diffs) > 2 else suffix
+
+
+def experiment_fork(cfg: dict, name: str) -> list[tuple[str, object]]:
+    """Keys where this launch differs from `training_config.json` of the existing run folder `<run_dir>/<name>` (same-named
+    previous experiment). Empty when the folder is new or already holds exactly this experiment → plain resume."""
+    import json
+
+    from .cli import TrainConfig
+
+    train = cfg.setdefault("train", {})
+    default_run_dir = TrainConfig.__dataclass_fields__["run_dir"].default
+    folder = Path(train.get("run_dir") or default_run_dir).parent / name
+    if not folder.is_absolute():
+        folder = ROOT / folder
+    saved_path = folder / "training_config.json"
+    if not saved_path.exists():
+        return []
+    try:
+        saved = json.loads(saved_path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError):
+        return []  # unreadable config: treat as fresh rather than guessing a fork
+    return _experiment_diff(cfg, saved)
 
 
 def prepare_data(config: str, overrides: list[str], name: str) -> str:
@@ -294,7 +383,7 @@ def parse(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument(
         "--name",
         default=None,
-        help="run name; when omitted, derived from the config: <scope>-<stages>, e.g. full-diffusion or pilot-mae-transition-diffusion (or smoke with --smoke)",
+        help="run name; when omitted, derived from the config: <scope>-<stages>, e.g. full-diffusion or pilot-mae-transition-diffusion; a -<key>value suffix forks off an existing same-named run whose hyperparameters differ (or smoke with --smoke)",
     )
     parser.add_argument("--config", default=DEFAULT_CONFIG)
     parser.add_argument("--batch-size", default="auto", help="'auto' measures on the GPU, or a number")
@@ -323,7 +412,12 @@ def parse(argv: list[str] | None) -> argparse.Namespace:
         derived = None
         if not opts.smoke:
             try:
-                derived = auto_run_name(opts.config, opts.set)
+                cfg = merged_config(opts.config, opts.set)
+                base_name = base_run_name(cfg)
+                if base_name:
+                    # a folder with this name may already exist (previous launch); changed hyperparameters fork it
+                    forks = experiment_fork(cfg, base_name)
+                    derived = base_name + _diff_suffix(forks)
             except Exception:
                 derived = None  # unreadable config: fall back to the historic default below
         opts.name = derived or ("smoke" if opts.smoke else "real_01")

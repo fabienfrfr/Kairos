@@ -23,8 +23,8 @@ the config to use another `owner/repo@branch`). To train from the Hub or from lo
 | Check the data and the context fit | `python scripts/check_pretraining_readiness.py data --source hf --spec configs/pretrain_real.yaml` |
 | Measure the GPU: seconds per step, tokens/s, memory per batch size | `make gpu-bench` |
 | Small sample run (batch 4, lr 8e-3) | `make sample-pretrain` or `kairos pretrain configs/pretrain_sample_github.yaml --no-push --name sample` |
-| **Pilot / real training on 1% of the text** | `make train` (= `kairos pretrain configs/pretrain_real.yaml --no-push --name real_01`) |
-| **One epoch over 100% of both datasets** | `make train-full` (= `kairos pretrain configs/pretrain_full.yaml --no-push --name full_01`; read "Scope") |
+| **Pilot / real training on 1% of the text** | `make train` (= `kairos pretrain configs/pretrain_real.yaml --no-push`) |
+| **One epoch over 100% of both datasets** | `make train-full` (= `kairos pretrain configs/pretrain_full.yaml --no-push`; read "Scope") |
 | Same with overrides | `make train NAME=real_02 ARGS="--set data.batch_size=32 --set train.lr=0.003 --set hf_data.text_pct=5"` |
 | Resume | rerun the same command (picks up `last.pt` of the run) |
 | Start over | add `--force-restart` to `ARGS` |
@@ -37,6 +37,12 @@ the config to use another `owner/repo@branch`). To train from the Hub or from lo
 
 `ARGS` accepts any `kairos pretrain` option; `--set section.key=value` overrides a config value (JSON values accepted). Outputs go to
 `checkpoints/kairos-multimodal/<name>/` (`checkpoints/last.pt` every 50 steps, the resume point, removed after a clean finish; `checkpoints/best.pt` kept by the evaluations; `tensorboard/`; `training_config.json`).
+
+When `--name` is omitted, the run name is derived from the arguments: `<scope>-<stages>` — `pilot` when `hf_data.text_pct` < 10 %
+(a scale test), `full` otherwise, followed by the active curriculum stages (`full-diffusion`, `pilot-mae-transition-diffusion`, …).
+Rerunning it resumes that folder. If the name's folder already exists **and** a hyperparameter you set differs from the stored
+`training_config.json`, a compact suffix forks off a new folder (`pilot-diffusion-lr0.003`) instead of resuming; when more than two
+keys differ, `-x<n>` counts them. `--name` always overrides all of this.
 
 ## What the config sets (`configs/pretrain_real.yaml`)
 
