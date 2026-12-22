@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-PAPER = Path(__file__).parents[1] / "docs" / "paper"
+PAPER = Path(__file__).parents[2] / "docs" / "paper"
 LINKS = "Code is available at https://github.com/fabienfrfr/Kairos . Python package at https://pypi.org/project/kairos-fm/ ."
 
 

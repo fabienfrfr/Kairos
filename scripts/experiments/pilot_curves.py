@@ -8,7 +8,7 @@ import math
 import subprocess
 from pathlib import Path
 
-ROOT = Path(__file__).parents[1]
+ROOT = Path(__file__).parents[2]
 RUNS_FOLDER = "checkpoints/kairos-multimodal"
 CONFIG_KEYS = ("lr", "warmup_frac", "epochs", "mae_epochs", "transition_epochs", "diffusion_epochs")
 
@@ -113,7 +113,11 @@ def stage_marks(cfg: dict | None, final_step: int | None) -> list[tuple[int, str
     """Optimizer step of each curriculum switch, derived from the stored epoch plan; empty when single-stage."""
     if not cfg or final_step is None:
         return []
-    plan = [("mae", cfg.get("mae_epochs")), ("transition", cfg.get("transition_epochs")), ("diffusion", cfg.get("diffusion_epochs"))]
+    plan = [
+        ("mae", cfg.get("mae_epochs")),
+        ("transition", cfg.get("transition_epochs")),
+        ("diffusion", cfg.get("diffusion_epochs")),
+    ]
     stages = [(label, n) for label, n in plan if isinstance(n, (int, float)) and n > 0]
     total = sum(n for _, n in stages) or cfg.get("epochs") or 0
     marks, seen, prev = [], 0, None
@@ -155,7 +159,9 @@ def plot(result: dict, out_dir: str) -> list[str]:
         ax.plot(xs[: len(ys)], ema(ys), color=colors[i], linewidth=1.6, label=name)
         for step, label in stage_marks(entry.get("config"), entry.get("final_step")):
             ax.axvline(step, color="grey", linestyle="--", linewidth=0.7)
-            ax.text(step, 0.93, label, fontsize=6, color="grey", ha="center", va="top", transform=ax.get_xaxis_transform())
+            ax.text(
+                step, 0.93, label, fontsize=6, color="grey", ha="center", va="top", transform=ax.get_xaxis_transform()
+            )
     ax.set_xlabel("optimizer step")
     ax.set_ylabel("loss (stage-dependent for the curriculum run)")
     ax.set_title("train loss", fontsize=9)
@@ -171,11 +177,20 @@ def plot(result: dict, out_dir: str) -> list[str]:
     for i, name in enumerate(names):
         entry = result["runs"][name]
         pts = [(p["step"], p.get("eval_loss")) for p in entry["eval"] if p.get("eval_loss") is not None]
-        ax.plot([s for s, _ in pts], [v for _, v in pts], "o--", color=colors[i], linewidth=1.0, markersize=3, label=name)
+        ax.plot(
+            [s for s, _ in pts], [v for _, v in pts], "o--", color=colors[i], linewidth=1.0, markersize=3, label=name
+        )
         best = min(pts, key=lambda t: t[1]) if pts else None
         if best:
             ax.plot([best[0]], [best[1]], "o", color=colors[i], markersize=7)
-            ax.annotate(f"{best[1]:.2f}", (best[0], best[1]), textcoords="offset points", xytext=(0, 9), ha="center", fontsize=6.5)
+            ax.annotate(
+                f"{best[1]:.2f}",
+                (best[0], best[1]),
+                textcoords="offset points",
+                xytext=(0, 9),
+                ha="center",
+                fontsize=6.5,
+            )
         for step, _ in stage_marks(entry.get("config"), entry.get("final_step")):
             ax.axvline(step, color="grey", linestyle="--", linewidth=0.7)
     ax.set_xlabel("optimizer step")
@@ -211,7 +226,15 @@ def plot(result: dict, out_dir: str) -> list[str]:
                 if isinstance(ce_modality(result["runs"][name], p, mod), (int, float))
             ]
             all_ce.extend(v for _, v in pairs)
-            ax.plot([s for s, _ in pairs], [v for _, v in pairs], "o-", color=colors[i], linewidth=1.0, markersize=2.5, label=name)
+            ax.plot(
+                [s for s, _ in pairs],
+                [v for _, v in pairs],
+                "o-",
+                color=colors[i],
+                linewidth=1.0,
+                markersize=2.5,
+                label=name,
+            )
         ax.legend(fontsize=6, frameon=False, loc="upper right")
     if all_ce:
         lo, hi = min(all_ce), max(all_ce)
@@ -245,7 +268,9 @@ def main() -> None:
     out.write_text(json.dumps(result, indent=1))
     for name, entry in result["runs"].items():
         state = "complete" if entry["completed"] else "incomplete"
-        print(f"{name}: step {entry['final_step']} ({state}), {len(entry['train_loss']['loss'])} loss points written to {out}")
+        print(
+            f"{name}: step {entry['final_step']} ({state}), {len(entry['train_loss']['loss'])} loss points written to {out}"
+        )
     for path in plot(result, pdf_dir):
         print(f"figure written to {path}")
 

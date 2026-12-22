@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 _ROOT = Path(__file__).parents[1]
-sys.path.insert(0, str(_ROOT / "scripts"))
+sys.path.insert(0, str(_ROOT / "scripts" / "experiments"))
 import learning_curves as lc
 import memorization_scaling as mem
 import modality_scale_grid as grid

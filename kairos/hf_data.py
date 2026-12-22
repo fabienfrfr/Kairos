@@ -1,7 +1,7 @@
 """Loads the pretraining datasets named in a config's `hf_data` section.
 
 Three sources: Hugging Face repo ids, local folders, or a GitHub branch / zip that holds the two dataset folders
-(`keep-it-simple/` and `keep-it-simple-multimodal/`, made by scripts/mirror_datasets_to_github.py). For the last one set
+(`keep-it-simple/` and `keep-it-simple-multimodal/`, made by scripts/data/mirror_datasets_to_github.py). For the last one set
 `github: owner/repo@branch` (or `archive_url: <zip url>`); the archive is downloaded once into a cache folder.
 """
 

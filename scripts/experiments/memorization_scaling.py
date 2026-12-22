@@ -1,7 +1,7 @@
 """Figure 4 bis: the one-example memorization protocol with 1, 2, 4, 8 examples per modality.
 
 Every row is cropped to about the same number of modality tokens, batch 1, rate 8e-3, and the number of steps grows with the
-number of windows so that every window is seen about PASSES times. Usage: python scripts/memorization_scaling.py run|plot
+number of windows so that every window is seen about PASSES times. Usage: python scripts/experiments/memorization_scaling.py run|plot
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ import sys
 import time
 from pathlib import Path
 
-ROOT = Path(__file__).parents[1]
+ROOT = Path(__file__).parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 import check_pretraining_readiness as rd
 import learning_curves as lc

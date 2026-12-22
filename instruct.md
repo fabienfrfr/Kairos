@@ -30,7 +30,7 @@ Le dépôt [fabienfrfr/Kairos](https://github.com/fabienfrfr/Kairos) contient de
 - Tout changement accompagné d'un test validé
 - Sur A cibler concernés plutôt que suite complète (cœur unique → lots)
 - Ruff strict (`ruff check`, `ruff format --check`)
-- Commentaires max une ligne isolée par logique changeuse, jamais consécutives
+- Commentaires max une ligne isolée par logique changeuse, jamais consécutives ; toujours en anglais (y compris docstrings)
 - Pas de docstrings multilignes ; résumé ≤100 caractères quand requis par outil/CI
 - Appliquer d'abord aux fichiers touchés (refactor global non requis sauf demande explicite)
 - Code à la volée utile au projet → consolidé dans le repo (emplacement adapté + test), pas laissé jetable

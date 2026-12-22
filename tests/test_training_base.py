@@ -32,7 +32,9 @@ def test_real_config_data_settings_match_the_scripts_and_use_percentages():
     import sys
 
     sys.path.insert(0, str(_ROOT / "scripts"))
-    spec = importlib.util.spec_from_file_location("readiness", _ROOT / "scripts" / "check_pretraining_readiness.py")
+    spec = importlib.util.spec_from_file_location(
+        "readiness", _ROOT / "scripts" / "experiments" / "check_pretraining_readiness.py"
+    )
     readiness = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(readiness)
     cfg = _config()
@@ -59,7 +61,9 @@ def test_eval_command_reads_a_saved_checkpoint(tmp_path):
     import sys
 
     sys.path.insert(0, str(_ROOT / "scripts"))
-    spec = importlib.util.spec_from_file_location("readiness2", _ROOT / "scripts" / "check_pretraining_readiness.py")
+    spec = importlib.util.spec_from_file_location(
+        "readiness2", _ROOT / "scripts" / "experiments" / "check_pretraining_readiness.py"
+    )
     readiness = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(readiness)
     args = argparse.Namespace(

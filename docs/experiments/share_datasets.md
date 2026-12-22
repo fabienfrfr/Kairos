@@ -21,8 +21,8 @@ your own credentials, set `HF_TOKEN` if the Hub repos are private.
 ```python
 from kairos.hf_data import load_github_datasets
 
-ds = load_github_datasets("fabienfrfr/Kairos@datasets")   # downloads the branch zip once into ~/.cache/kairos/datasets
-ds["text"], ds["multimodal"]                              # datasets.Dataset objects with the columns of the Hub versions
+ds = load_github_datasets("fabienfrfr/Kairos@datasets")  # downloads the branch zip once into ~/.cache/kairos/datasets
+ds["text"], ds["multimodal"]  # datasets.Dataset objects with the columns of the Hub versions
 ```
 
 In a training config (`configs/pretrain_sample_github.yaml` does this):
@@ -33,7 +33,7 @@ hf_data:
   text_pct: 1
 ```
 
-Or to local folders: `python scripts/fetch_datasets.py --from-github fabienfrfr/Kairos@datasets`. The repository must be public
+Or to local folders: `python scripts/data/fetch_datasets.py --from-github fabienfrfr/Kairos@datasets`. The repository must be public
 (the download uses `codeload.github.com` without credentials); pass `refresh: true` (or `refresh=True`) to download again after an
 update, and explicit `text_repo` / `multimodal_repo` entries override the branch. Any environment with the project installed
 (`pip install -e .`) can use it, so it also works where the Hub is blocked.
@@ -41,8 +41,8 @@ update, and explicit `text_repo` / `multimodal_repo` entries override the branch
 ## Alternative: a separate repository, step by step
 
 The sandbox that ran the experiments cannot reach `huggingface.co` but can reach GitHub (`github.com`,
-`codeload.github.com`, release assets). `scripts/mirror_datasets_to_github.py` copies the two Hub datasets into a git
-repository that stays under GitHub's limits; `scripts/fetch_datasets.py --from-github` reads it back. Nothing is pushed
+`codeload.github.com`, release assets). `scripts/data/mirror_datasets_to_github.py` copies the two Hub datasets into a git
+repository that stays under GitHub's limits; `scripts/data/fetch_datasets.py --from-github` reads it back. Nothing is pushed
 unless you pass `--push`, and the script never handles credentials.
 
 ## Before you publish
@@ -74,19 +74,19 @@ downloads every branch, so a separate repository is cleaner. Fetch with `--from-
    ```bash
    uv sync
    # data on its own branch of an existing repository (needs push access; the branch must not exist yet):
-   uv run python scripts/mirror_datasets_to_github.py --out ../kairos-data --text-rows 20000 --push --branch datasets \
+   uv run python scripts/data/mirror_datasets_to_github.py --out ../kairos-data --text-rows 20000 --push --branch datasets \
        --remote https://github.com/<user>/<repo>.git
    # or in a separate repository:
    make mirror-datasets OUT=../kairos-data TEXT_ROWS=20000          # download, re-shard, commit locally
    cd ../kairos-data && git remote add origin https://github.com/<user>/kairos-data.git && git push -u origin main
    # or in one step:
-   uv run python scripts/mirror_datasets_to_github.py --out ../kairos-data --text-rows 20000 --push \
+   uv run python scripts/data/mirror_datasets_to_github.py --out ../kairos-data --text-rows 20000 --push \
        --remote https://github.com/<user>/kairos-data.git
    ```
 
 3. Give the repository name (and branch if any), for example `<user>/kairos-data` or `<user>/<repo>@datasets`. The sandbox then runs
-   `python scripts/fetch_datasets.py --from-github <user>/kairos-data` and
-   `python scripts/check_pretraining_readiness.py data|train --source hf` on the real rows.
+   `python scripts/data/fetch_datasets.py --from-github <user>/kairos-data` and
+   `python scripts/experiments/check_pretraining_readiness.py data|train --source hf` on the real rows.
 
 ## What the script does
 
@@ -101,7 +101,7 @@ downloads every branch, so a separate repository is cleaner. Fetch with `--from-
 
 - For more than about 1 GB, use `--zip` (writes `<out>.zip`), create a GitHub Release with it
   (`gh release create v1 ../kairos-data.zip`), and fetch with
-  `python scripts/fetch_datasets.py --archive-url <asset url>`.
+  `python scripts/data/fetch_datasets.py --archive-url <asset url>`.
 - Git LFS is not usable from the sandbox (`media.githubusercontent.com` does not resolve there).
 - Not verified: the download from the Hub (the sandbox has no access); the re-sharding, limits check, commit, archive
   extraction (including rejection of unsafe paths) and the GitHub URL format are covered by

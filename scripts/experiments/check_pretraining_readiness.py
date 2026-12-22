@@ -5,7 +5,7 @@ synthetic rows with the exact row schema and array shapes written by scripts/pre
 (structured signals, so a loss decrease is possible) and runs them through the real dataset, model and trainer of
 configs/pretrain.yaml. It cannot say anything about the real data content.
 
-Usage: python scripts/check_pretraining_readiness.py data|train|bench [--source synthetic|hf] [--batch-size B]
+Usage: python scripts/experiments/check_pretraining_readiness.py data|train|bench [--source synthetic|hf] [--batch-size B]
   data   tokens per modality and windows needed per example
   train  three-stage run of configs/pretrain.yaml, plain CE per modality before/after, checkpoint round trip, generation
   bench  seconds per step, tokens per second and peak GPU memory for several batch sizes (use it on the GPU)
@@ -24,7 +24,7 @@ from pathlib import Path
 
 import numpy as np
 
-ROOT = Path(__file__).parents[1]
+ROOT = Path(__file__).parents[2]
 sys.path.insert(0, str(ROOT))
 from kairos.dataset import KairosPretrainingDataset, pack_multimodal_data
 from kairos.tokenizer import KairosTokenizer

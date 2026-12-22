@@ -23,17 +23,17 @@ echo "HF_TOKEN=hf_..." > .env                 # only if the dataset repos are pr
 ## 2. Download the two datasets
 
 ```bash
-make fetch-datasets          # python scripts/fetch_datasets.py -> data/keep-it-simple, data/keep-it-simple-multimodal
+make fetch-datasets          # python scripts/data/fetch_datasets.py -> data/keep-it-simple, data/keep-it-simple-multimodal
 ```
 
 If the analysis sandbox has to see the data too, mirror it to GitHub first: `docs/experiments/share_datasets.md`
-(`make mirror-datasets`, then `python scripts/fetch_datasets.py --from-github <user>/<repo>` on the other side).
+(`make mirror-datasets`, then `python scripts/data/fetch_datasets.py --from-github <user>/<repo>` on the other side).
 
 ## 3. Audit the real rows (no training, a few seconds)
 
 ```bash
-uv run python scripts/check_pretraining_readiness.py data --source hf --max-per-modality 200 --scale-factors '{}'
-uv run python scripts/check_pretraining_readiness.py data --source hf --max-per-modality 200      # with the sample scale factors
+uv run python scripts/experiments/check_pretraining_readiness.py data --source hf --max-per-modality 200 --scale-factors '{}'
+uv run python scripts/experiments/check_pretraining_readiness.py data --source hf --max-per-modality 200      # with the sample scale factors
 ```
 
 It prints, per modality, the examples, the windows of 1024 tokens one example needs, tokens per example and the padding share.
@@ -56,7 +56,7 @@ tokens/s rather than the theoretical bound: this is that measurement. Choose the
 
 ```bash
 for lr in 0.003 0.008 0.016; do
-  uv run python scripts/check_pretraining_readiness.py train --source hf --max-per-modality 100 --batch-size 8 \
+  uv run python scripts/experiments/check_pretraining_readiness.py train --source hf --max-per-modality 100 --batch-size 8 \
     --lr $lr --out results_lr$lr.json
 done
 ```

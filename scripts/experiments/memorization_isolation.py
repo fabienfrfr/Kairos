@@ -1,7 +1,7 @@
 """Does one row still memorize alone? The n=1 case of memorization_scaling, one modality per run.
 
 Each arm trains one row of one modality (cropped to TARGET tokens), batch 1, rate 8e-3, PASSES passes over its windows.
-Usage: python scripts/memorization_isolation.py run|table [--budget-s N]
+Usage: python scripts/experiments/memorization_isolation.py run|table [--budget-s N]
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ import sys
 import time
 from pathlib import Path
 
-ROOT = Path(__file__).parents[1]
+ROOT = Path(__file__).parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 import check_pretraining_readiness as rd
 import learning_curves as lc

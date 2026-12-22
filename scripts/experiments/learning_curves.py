@@ -6,8 +6,8 @@ is measured per modality on both. The loop is deterministic step by step (batch 
 resumable: rerun the same command after a time limit and it continues from the last checkpoint.
 
 Usage:
-  python scripts/learning_curves.py run --steps 400 --out docs/experiments/results/learning_curves_real.json
-  python scripts/learning_curves.py plot --data docs/experiments/results/learning_curves_real.json --out docs/paper/fig_learning_curves.pdf
+  python scripts/experiments/learning_curves.py run --steps 400 --out docs/experiments/results/learning_curves_real.json
+  python scripts/experiments/learning_curves.py plot --data docs/experiments/results/learning_curves_real.json --out docs/paper/fig_learning_curves.pdf
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ import sys
 import time
 from pathlib import Path
 
-ROOT = Path(__file__).parents[1]
+ROOT = Path(__file__).parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 import check_pretraining_readiness as rd
 

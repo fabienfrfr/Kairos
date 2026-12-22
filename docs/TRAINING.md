@@ -20,7 +20,7 @@ the config to use another `owner/repo@branch`). To train from the Hub or from lo
 | Goal | Command |
 |---|---|
 | Does the code run? (4 sentences, CPU, about a minute) | `kairos pretrain minimal --no-push` |
-| Check the data and the context fit | `python scripts/check_pretraining_readiness.py data --source hf --spec configs/pretrain_real.yaml` |
+| Check the data and the context fit | `python scripts/experiments/check_pretraining_readiness.py data --source hf --spec configs/pretrain_real.yaml` |
 | Measure the GPU: seconds per step, tokens/s, memory per batch size | `make gpu-bench` |
 | Small sample run (batch 4, lr 8e-3) | `make sample-pretrain` or `kairos pretrain configs/pretrain_sample_github.yaml --no-push --name sample` |
 | **Pilot / real training on 1% of the text** | `make train` (= `kairos pretrain configs/pretrain_real.yaml --no-push`) |
@@ -30,10 +30,10 @@ the config to use another `owner/repo@branch`). To train from the Hub or from lo
 | Start over | add `--force-restart` to `ARGS` |
 | Plain CE per modality of a checkpoint | `make eval-checkpoint CKPT=checkpoints/kairos-multimodal/pilot-mae-transition-diffusion/checkpoints/best.pt` |
 | Curves | `tensorboard --logdir checkpoints` |
-| Curves of every run on the weights branch | `python scripts/pilot_curves.py` (writes `docs/experiments/results/pilot_curves.json` + three comparison figures in `docs/paper/`, reads `origin/models`) |
-| Per-modality learning curves on a small real subset (memorization set vs unseen rows) | `python scripts/learning_curves.py run --steps 400 --rows 8 --eval-every 25 --work /tmp/learning_curves` (about 40 min on one CPU core; rerun the same command after a time limit to resume) |
-| Plot them | `bash scripts/run_curve_seeds.sh` (seeds 0-2, rerun until "all seeds done"), then `learning_curves.plot_seeds` |
-| Short start, 3 rates x 2 seeds | `bash scripts/run_lr_seeds.sh` |
+| Curves of every run on the weights branch | `python scripts/experiments/pilot_curves.py` (writes `docs/experiments/results/pilot_curves.json` + three comparison figures in `docs/paper/`, reads `origin/models`) |
+| Per-modality learning curves on a small real subset (memorization set vs unseen rows) | `python scripts/experiments/learning_curves.py run --steps 400 --rows 8 --eval-every 25 --work /tmp/learning_curves` (about 40 min on one CPU core; rerun the same command after a time limit to resume) |
+| Plot them | `bash scripts/experiments/run_curve_seeds.sh` (seeds 0-2, rerun until "all seeds done"), then `learning_curves.plot_seeds` |
+| Short start, 3 rates x 2 seeds | `bash scripts/experiments/run_lr_seeds.sh` |
 | Weights of a finished run | `checkpoints/kairos-multimodal/<name>/checkpoints/best.pt` |
 
 `ARGS` accepts any `kairos pretrain` option; `--set section.key=value` overrides a config value (JSON values accepted). Outputs go to
@@ -124,7 +124,7 @@ Notes:
 
 ## Scope: what each run covers, and why the small runs exist
 
-**The datasets in full** (`python scripts/dataset_size.py`, `docs/experiments/results/dataset_size.json`; byte-level, about one token per byte):
+**The datasets in full** (`python scripts/data/dataset_size.py`, `docs/experiments/results/dataset_size.json`; byte-level, about one token per byte):
 
 | | rows | tokens | share of tokens |
 |---|---:|---:|---:|
@@ -160,7 +160,7 @@ correctness) gives, for k = 20, about 10.7% multimodal tokens (1,005,898,081 in 
 
 ## Scale-factor grid and pilot (section 5.7)
 
-`python scripts/modality_scale_grid.py run` (several hours on one core; rerun to resume), then `table` and `plot`. All factors of
+`python scripts/experiments/modality_scale_grid.py run` (several hours on one core; rerun to resume), then `table` and `plot`. All factors of
 `configs/explore.yaml`, 50 steps, one seed, equal-length crops; the plan is saved in `docs/experiments/results/scale_grid/plans/`.
 The gain is a unigram floor minus the unseen-row CE; at step 50 it is negative everywhere.
 
@@ -168,10 +168,10 @@ The pilot now uses audio factor 16 (a trial choice): one audio example slightly 
 (400 steps): on unseen rows only image ends below its unigram floor. Short start: a higher rate lowers the overall CE but not that
 of video or control. No learning rate or scale factor is validated.
 
-The plans of the short start, the 400-step curves and the memorization scaling are written by `python scripts/pilot_plans.py` to
+The plans of the short start, the 400-step curves and the memorization scaling are written by `python scripts/experiments/pilot_plans.py` to
 `docs/experiments/results/pilot_plans/`; `tests/test_pilot_plans.py` checks the saved runs against them.
 
-One row alone: `python scripts/memorization_isolation.py run` (3 seeds; alone they memorize, sharing a window they do so more slowly; one arm with 4x the passes).
+One row alone: `python scripts/experiments/memorization_isolation.py run` (3 seeds; alone they memorize, sharing a window they do so more slowly; one arm with 4x the passes).
 
 ## Pretraining with one command
 

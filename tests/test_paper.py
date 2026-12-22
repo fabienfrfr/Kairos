@@ -20,7 +20,7 @@ _CODEC_TEXT = "the old cat saw the big dog"
 _CODEC_CUT = (12, 15)
 _CODEC_NOISE = "k7q"
 _LOG = _ROOT / "docs" / "experiments" / "ablations_codec_attention.md"
-_spec = importlib.util.spec_from_file_location("roofline", _ROOT / "scripts" / "roofline.py")
+_spec = importlib.util.spec_from_file_location("roofline", _ROOT / "scripts" / "experiments" / "roofline.py")
 roofline = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(roofline)
 
@@ -213,7 +213,7 @@ def test_patch_mode_has_no_shared_mixer():
 def test_arxiv_abstract_is_the_one_derived_from_the_paper_abstract():
     import sys
 
-    sys.path.insert(0, str(Path(__file__).parents[1] / "scripts"))
+    sys.path.insert(0, str(Path(__file__).parents[1] / "scripts" / "experiments"))
     import paper_abstract as pa
 
     expected = f"{pa.abstract_text((_PAPER / 'kairos_paper.tex').read_text())} {pa.LINKS}\n"

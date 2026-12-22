@@ -57,7 +57,7 @@
    ]
   },
   "batch_size": 1,
-  "command": "scripts/memorization_isolation.py",
+  "command": "scripts/experiments/memorization_isolation.py",
   "crop_tokens": 128,
   "long_arms": {
    "text_and_image_x4": 4

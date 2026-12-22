@@ -1,7 +1,7 @@
 {
  "plan": {
   "batch_size": 1,
-  "command": "scripts/memorization_scaling.py",
+  "command": "scripts/experiments/memorization_scaling.py",
   "crop_tokens": 128,
   "eval_batches": {
    "1": 16,

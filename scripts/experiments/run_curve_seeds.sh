@@ -3,7 +3,7 @@
 for s in 0 1 2; do
   f=docs/experiments/results/learning_curves_real_seed$s.json
   if [ -f "$f" ] && grep -q '"complete": true' "$f"; then continue; fi
-  python scripts/learning_curves.py run --seed $s --eval-every 25 --budget-s "${BUDGET:-240}" \
+  python scripts/experiments/learning_curves.py run --seed $s --eval-every 25 --budget-s "${BUDGET:-240}" \
     --work "${WORK:-/tmp/curves}/seed$s" --out "$f"
   exit $?
 done

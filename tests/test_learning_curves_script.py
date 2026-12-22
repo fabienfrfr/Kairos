@@ -7,8 +7,10 @@ from pathlib import Path
 import pytest
 
 _ROOT = Path(__file__).parents[1]
-sys.path.insert(0, str(_ROOT / "scripts"))
-_SPEC = importlib.util.spec_from_file_location("learning_curves", _ROOT / "scripts" / "learning_curves.py")
+sys.path.insert(0, str(_ROOT / "scripts" / "experiments"))
+_SPEC = importlib.util.spec_from_file_location(
+    "learning_curves", _ROOT / "scripts" / "experiments" / "learning_curves.py"
+)
 lc = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(lc)
 

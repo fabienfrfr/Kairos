@@ -139,7 +139,7 @@ rewritten. Order: structured abstract, Figure 1, Introduction, Related Work (own
 - Appendix A (sizing model, table, roofline figure) removed. Its sources (Williams roofline, Kaplan, Chinchilla,
   two MoE scaling-law papers, Pythia, three NVIDIA datasheets) are cited in two Discussion paragraphs with one
   formula (`T_min = (N_total / N_act) * I*`); headline numbers (4.5e18 FLOPs, D/N_act = 1,200) kept, so
-  `test_headline_numbers_follow_from_the_model` still holds. `scripts/roofline.py`, `tables/compute.tex` and
+  `test_headline_numbers_follow_from_the_model` still holds. `scripts/experiments/roofline.py`, `tables/compute.tex` and
   their tests are unchanged; the table is no longer included in the paper.
 - New subsection "Multimodal byte tokenizer" (Table + Eq. for place-value quantization), derived from
   `kairos/tokenizer.py`; the codec subsection keeps only embedding and head.
@@ -347,7 +347,7 @@ should be organized, and fragile if anyone ever zips just the `paper` folder. Fi
 - **Found one more orphan**: `docs/paper/tables/compute.tex` is not `\input` anywhere in the current
   paper (the old Appendix that used to include it was replaced by inline Discussion prose in session 9)
   but is still read directly by `tests/test_paper.py::test_compute_table_is_generated_by_the_script`,
-  which checks it stays in sync with `scripts/roofline.py`'s output. Harmless for the PDF (arXiv won't
+  which checks it stays in sync with `scripts/experiments/roofline.py`'s output. Harmless for the PDF (arXiv won't
   see or need it) but stale relative to the current paper structure -- flagged for the author to decide
   whether to keep it as a repo-hygiene fixture or retire it and the test with it.
 - Produced `kairos_arxiv_submission.zip`: exactly the four files arXiv needs

@@ -1,5 +1,5 @@
 # Small multimodal sample run with the settings that converged fastest in docs/experiments/pretraining_readiness.md.
-# Needs the two datasets locally: python scripts/fetch_datasets.py   (network access to huggingface.co)
+# Needs the two datasets locally: python scripts/data/fetch_datasets.py   (network access to huggingface.co)
 # Run: kairos pretrain configs/pretrain_sample.yaml --no-push --name sample
 # modality_scale_factors were chosen on the real rows (docs/experiments/pretraining_readiness.md).
 # Differences from pretrain.yaml: lr 8e-3 (swept), modality_scale_factors so that one image/video/lidar example fits

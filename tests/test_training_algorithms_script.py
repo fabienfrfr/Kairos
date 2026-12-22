@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 _SPEC = importlib.util.spec_from_file_location(
-    "run_training_algorithms", Path(__file__).parents[1] / "scripts" / "run_training_algorithms.py"
+    "run_training_algorithms", Path(__file__).parents[1] / "scripts" / "experiments" / "run_training_algorithms.py"
 )
 script = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(script)

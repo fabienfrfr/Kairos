@@ -2,7 +2,7 @@
 
 Made for native Windows with an NVIDIA RTX 50 series card (compute capability 12.0), and valid on any CUDA GPU:
     train.bat                                  (Windows: installs everything, then calls this script)
-    python scripts/train_gpu.py [--name NAME] [--batch-size auto|N] [--check] [--dry-run]  # --name optional: derived from the args when omitted
+    python scripts/training/train_gpu.py [--name NAME] [--batch-size auto|N] [--check] [--dry-run]  # --name optional: derived from the args when omitted
 
 What it does, in order:
   1. finds the GPU and checks that this PyTorch build contains kernels for it (RTX 50 needs a CUDA 12.8 or newer build);
@@ -23,7 +23,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).parents[1]
+ROOT = Path(__file__).parents[2]
 BENCH_SIZES = (2, 4, 8, 16, 32)  # capped at 32: the configuration was tuned at batch 4 to 16
 BENCH_STEPS = 6
 MEMORY_FRACTION = 0.8
@@ -94,7 +94,7 @@ def pick_batch_size(results: list[dict], total_mb: float, fraction: float = MEMO
 
 def bench_command(config: str, no_compile: bool, out: Path) -> list[str]:
     cmd = [
-        sys.executable, str(ROOT / "scripts" / "check_pretraining_readiness.py"), "bench", "--source", "hf",
+        sys.executable, str(ROOT / "scripts" / "experiments" / "check_pretraining_readiness.py"), "bench", "--source", "hf",
         "--spec", config, "--config", config, "--batch-sizes", ",".join(map(str, BENCH_SIZES)),
         "--steps", str(BENCH_STEPS), "--out", str(out),
     ]  # fmt: skip
@@ -131,7 +131,9 @@ def choose_batch_size(opts, gpu: dict, env_extra: dict[str, str], no_compile: bo
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument(
-        "--name", default=None, help="run name; when omitted, derived from the config (e.g. pilot-mae-transition-diffusion)"
+        "--name",
+        default=None,
+        help="run name; when omitted, derived from the config (e.g. pilot-mae-transition-diffusion)",
     )
     parser.add_argument("--config", default="configs/pretrain_real.yaml")
     parser.add_argument("--batch-size", default="auto", help="'auto' measures, or a number")

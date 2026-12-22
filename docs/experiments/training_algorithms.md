@@ -20,7 +20,7 @@ Implementation: `make_optimizer`, `make_scheduler` and `sample_noise_time` in `k
 
 ## Protocol
 
-1. **Sweep** (`python scripts/run_training_algorithms.py sweep`): AdamW, tuned AdamW and Muon over
+1. **Sweep** (`python scripts/experiments/run_training_algorithms.py sweep`): AdamW, tuned AdamW and Muon over
    `5e-4, 1e-3, 2e-3, 4e-3, 8e-3, 1.6e-2, 3.2e-2`, seeds 9 and 10, 600 steps, `--mask-p-max 1.0 --mask-reweight`. The rate with
    the lowest mean reference CE is kept (ties go to the lower rate). The grid was first `5e-4..8e-3`, where every arm chose
    its upper edge, so it was extended once to bracket the optimum (the earlier runs are part of the same file).

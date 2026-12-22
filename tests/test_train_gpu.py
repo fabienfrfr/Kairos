@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 _ROOT = Path(__file__).parents[1]
-sys.path.insert(0, str(_ROOT / "scripts"))
+sys.path.insert(0, str(_ROOT / "scripts" / "training"))
 import train_gpu as tg
 
 BLACKWELL = {
@@ -99,6 +99,6 @@ def test_main_measures_then_trains_with_the_chosen_batch_size(monkeypatch, tmp_p
 
 def test_the_windows_launcher_installs_the_cuda_torch_and_calls_the_python_script():
     ps1 = (_ROOT / "train.ps1").read_text(encoding="utf-8")
-    assert "--torch-backend=auto" in ps1 and "scripts\\train_gpu.py" in ps1 and "nvidia-smi" in ps1
+    assert "--torch-backend=auto" in ps1 and "scripts\\training\\train_gpu.py" in ps1 and "nvidia-smi" in ps1
     bat = (_ROOT / "train.bat").read_bytes()
     assert b"train.ps1" in bat and b"\r\n" in bat

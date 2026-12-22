@@ -7,7 +7,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).parents[1]
+ROOT = Path(__file__).parents[2]
 RESULTS = ROOT / "docs" / "experiments" / "results" / "overfit"
 TEXT = [
     ["run_convergence_experiments.py", "tables"],
@@ -27,15 +27,15 @@ def commands(parts: list[str], source: str, budget_s: float | None) -> list[list
     py = [sys.executable, "-u"]
     out = []
     if "text" in parts:
-        out += [[*py, str(ROOT / "scripts" / s), cmd, *budget] for s, cmd in TEXT]
+        out += [[*py, str(ROOT / "scripts" / "experiments" / s), cmd, *budget] for s, cmd in TEXT]
     wanted = [part for part in EXPLORE_PARTS if part in parts]
-    explore = [*py, str(ROOT / "scripts" / "explore.py")]
+    explore = [*py, str(ROOT / "scripts" / "experiments" / "explore.py")]
     common = ["--plan", str(ROOT / "configs" / "overfit.yaml"), "--source", source, "--results", str(RESULTS)]
     if wanted:
         out.append([*explore, "measure", *common])
     out += [[*explore, "run", *common, "--stage", part, *budget] for part in wanted]
     if "scale_equal" in wanted:
-        out.append([*py, str(ROOT / "scripts" / "overfit_report.py")])
+        out.append([*py, str(ROOT / "scripts" / "experiments" / "overfit_report.py")])
     return out
 
 

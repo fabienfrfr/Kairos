@@ -1,6 +1,6 @@
 """Unigram floors of the section 5.7 curves: fitted on the 8 training rows (as in table 15) and on 200 other rows.
 
-Usage: python scripts/pilot_floor.py [--rows-pkl /tmp/curves/seed0/rows.pkl]  ->  docs/experiments/results/unigram_floor_large.json
+Usage: python scripts/experiments/pilot_floor.py [--rows-pkl /tmp/curves/seed0/rows.pkl]  ->  docs/experiments/results/unigram_floor_large.json
 """
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ import pickle
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).parents[1]
+ROOT = Path(__file__).parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 import check_pretraining_readiness as rd
 import modality_scale_grid as grid

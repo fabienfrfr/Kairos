@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-_SCRIPTS = Path(__file__).parents[1] / "scripts"
+_SCRIPTS = Path(__file__).parents[1] / "scripts" / "experiments"
 sys.path.insert(0, str(_SCRIPTS))
 _SPEC = importlib.util.spec_from_file_location(
     "run_convergence_experiments", _SCRIPTS / "run_convergence_experiments.py"
@@ -45,7 +45,7 @@ def _require_results(*pairs: tuple[str, float | None]) -> None:
     missing = [script.results_path(name, lr).name for name, lr in pairs if not script.results_path(name, lr).exists()]
     if missing:
         pytest.skip(
-            f"committed results missing, run scripts/run_convergence_experiments.py to regenerate: {', '.join(missing)}"
+            f"committed results missing, run scripts/experiments/run_convergence_experiments.py to regenerate: {', '.join(missing)}"
         )
 
 

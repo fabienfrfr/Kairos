@@ -2,7 +2,7 @@ import glob
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).parents[1] / "scripts"))
+sys.path.insert(0, str(Path(__file__).parents[1] / "scripts" / "experiments"))
 import overfit_report as rep
 from exploration.curves import convergence_table, load_runs
 

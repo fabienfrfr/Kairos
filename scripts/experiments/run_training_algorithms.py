@@ -1,6 +1,6 @@
 """Reproduces the training-algorithm study: lr sweep, final runs and the report tables.
 
-Usage: python scripts/run_training_algorithms.py sweep|final|report [--budget-s N]
+Usage: python scripts/experiments/run_training_algorithms.py sweep|final|report [--budget-s N]
 Results are appended to docs/experiments/results/training_algorithms.jsonl; finished runs are skipped.
 """
 
@@ -16,7 +16,7 @@ import sys
 import time
 from pathlib import Path
 
-ROOT = Path(__file__).parents[1]
+ROOT = Path(__file__).parents[2]
 RESULTS = ROOT / "docs" / "experiments" / "results" / "training_algorithms.jsonl"
 ARMS = ("train_adamw", "train_adamw_tuned", "train_muon_hybrid", "train_stratified", "train_antithetic")
 SWEEP_ARMS = ("train_adamw", "train_adamw_tuned", "train_muon_hybrid")

@@ -34,7 +34,7 @@ Invoke-Checked "installing PyTorch"
 uv pip install --python $py --torch-backend=auto -e .
 Invoke-Checked "installing the project"
 
-$argsList = @("scripts\train_gpu.py")
+$argsList = @("scripts\training\train_gpu.py")
 if ($Name) { $argsList += @("--name", $Name) }
 $argsList += @("--batch-size", $BatchSize)
 if ($Check) { $argsList += "--check" }

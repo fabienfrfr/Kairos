@@ -213,7 +213,7 @@ kairos overfit configs/ablations/flow_heldout_dfm_cubic.yaml --steps 1000 --n-ex
 ### 11c. Same experiments at the tuned learning rate (8e-3)
 
 The §11a/§11b runs use `--lr 1e-3`, which was not swept. They were repeated with `--lr 0.008` (the rate selected for AdamW in
-`training_algorithms.md`): `python scripts/run_convergence_experiments.py flow --lr 0.008` and `... heldout --lr 0.008`
+`training_algorithms.md`): `python scripts/experiments/run_convergence_experiments.py flow --lr 0.008` and `... heldout --lr 0.008`
 (results in `results/flow_lr0.008.json`, `results/heldout_lr0.008.json`).
 
 | Arm | memorization CE (1800 steps) | held-out CE | train CE (held-out run) |

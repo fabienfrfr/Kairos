@@ -5,7 +5,7 @@ same number of modality tokens at every factor (training and unseen rows). Gain 
 plain cross-entropy on unseen rows. `floor` is fitted on the training tokens; `floor_large` on many other cropped rows.
 Crops change the content and the token statistics with the factor, so compare gains within a modality first.
 
-Usage: python scripts/modality_scale_grid.py run|table|plot [--budget-s N]
+Usage: python scripts/experiments/modality_scale_grid.py run|table|plot [--budget-s N]
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ import sys
 import time
 from pathlib import Path
 
-ROOT = Path(__file__).parents[1]
+ROOT = Path(__file__).parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 import check_pretraining_readiness as rd
 import learning_curves as lc

@@ -27,7 +27,7 @@ def test_default_test_target_stays_fast():
 
 
 def test_explore_target_runs_the_staged_search():
-    assert "scripts/explore.py run" in _recipe("explore")
+    assert "scripts/experiments/explore.py run" in _recipe("explore")
 
 
 def test_training_targets_keep_the_rocm_torch_build():
@@ -36,8 +36,8 @@ def test_training_targets_keep_the_rocm_torch_build():
 
 def test_overfit_target_runs_the_suite_with_the_gpu_build():
     recipe = _recipe("overfit")
-    assert "scripts/overfit_suite.py" in recipe and "$(UV_TORCH_EXTRA)" in recipe
+    assert "scripts/experiments/overfit_suite.py" in recipe and "$(UV_TORCH_EXTRA)" in recipe
 
 
 def test_heatmaps_target_builds_the_paper_figures():
-    assert "scripts/make_heatmaps.py" in _recipe("heatmaps")
+    assert "scripts/experiments/make_heatmaps.py" in _recipe("heatmaps")

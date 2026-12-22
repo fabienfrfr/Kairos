@@ -7,7 +7,7 @@ for lr in 0.001 0.003 0.008; do
   for seed in 0 1; do
     f="$OUT/lr${lr}_seed${seed}.json"
     [ -f "$f" ] && continue
-    python scripts/check_pretraining_readiness.py train --source hf --spec configs/pretrain_real.yaml \
+    python scripts/experiments/check_pretraining_readiness.py train --source hf --spec configs/pretrain_real.yaml \
       --max-per-modality 10 --batch-size 4 --lr "$lr" --seed "$seed" \
       --run-dir "${WORK:-/tmp/lr_seeds}/lr${lr}_seed${seed}" --out "$f"
     echo "done $lr $seed"

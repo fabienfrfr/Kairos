@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import argparse
 import glob
+import sys
 from pathlib import Path
 
 import numpy as np
+
+ROOT = Path(__file__).parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
 from exploration.curves import load_runs
 
-ROOT = Path(__file__).parents[1]
 OVERFIT = ROOT / "docs" / "experiments" / "results" / "overfit"
 FULL_STAGES = ("scale",)
 

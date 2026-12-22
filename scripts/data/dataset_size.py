@@ -3,7 +3,7 @@
 Text: bytes of `prompt` + `text` per source (about one token per byte). Multimodal: tokens per modality with the real-data scale
 factors of check_pretraining_readiness.py. Writes docs/experiments/results/dataset_size.json.
 
-Usage: python scripts/dataset_size.py [--github owner/repo@branch] [--out PATH]
+Usage: python scripts/data/dataset_size.py [--github owner/repo@branch] [--out PATH]
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ import json
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).parents[1]
+ROOT = Path(__file__).parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT))
 

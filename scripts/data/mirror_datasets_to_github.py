@@ -5,15 +5,15 @@ below --max-file-mb, and the text dataset can be reduced to its first --text-row
 given; the script never handles credentials (git uses yours).
 
 Usage:
-  python scripts/mirror_datasets_to_github.py --out ../kairos-data --text-rows 20000
-  python scripts/mirror_datasets_to_github.py --out ../kairos-data --text-rows 20000 --push \\
+  python scripts/data/mirror_datasets_to_github.py --out ../kairos-data --text-rows 20000
+  python scripts/data/mirror_datasets_to_github.py --out ../kairos-data --text-rows 20000 --push \\
       --remote https://github.com/<user>/kairos-data.git
-  python scripts/mirror_datasets_to_github.py --out ../kairos-data --push --branch datasets \\
+  python scripts/data/mirror_datasets_to_github.py --out ../kairos-data --push --branch datasets \\
       --remote https://github.com/<user>/<existing repo>.git       # data on its own branch of an existing repository
-  python scripts/mirror_datasets_to_github.py --out ../kairos-data --zip     # also writes kairos-data.zip for a GitHub Release
+  python scripts/data/mirror_datasets_to_github.py --out ../kairos-data --zip     # also writes kairos-data.zip for a GitHub Release
 
 Check the licences of the upstream sources (see scripts/pretrain/readme_multimodal.md) before publishing: a public repository
-republishes the data. Afterwards: python scripts/fetch_datasets.py --from-github <user>/kairos-data
+republishes the data. Afterwards: python scripts/data/fetch_datasets.py --from-github <user>/kairos-data
 """
 
 from __future__ import annotations
@@ -112,7 +112,7 @@ def write_readme(out: Path, text_rows: int | None) -> None:
         f"Text dataset: {'all rows' if text_rows is None else f'first {text_rows} rows'}. Check the licences of the upstream sources",
         "(Flickr8k, AudioCaps, Molmo2-VideoCapQA, nuScenes-mini, MotionSense, PixelBytes-OptimalControl) before reusing.",
         "",
-        "Load with `datasets.load_dataset('<folder>', split='train')` or `python scripts/fetch_datasets.py --from-github <user>/<repo>`.",
+        "Load with `datasets.load_dataset('<folder>', split='train')` or `python scripts/data/fetch_datasets.py --from-github <user>/<repo>`.",
         "",
     ]
     (out / "README.md").write_text("\n".join(lines), encoding="utf-8")

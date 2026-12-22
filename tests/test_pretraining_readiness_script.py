@@ -13,15 +13,15 @@ _ROOT = Path(__file__).parents[1]
 sys.path.insert(0, str(_ROOT / "scripts"))
 
 
-def _load(name):
-    spec = importlib.util.spec_from_file_location(name, _ROOT / "scripts" / f"{name}.py")
+def _load(name, folder="experiments"):
+    spec = importlib.util.spec_from_file_location(name, _ROOT / "scripts" / folder / f"{name}.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
 
 readiness = _load("check_pretraining_readiness")
-fetch = _load("fetch_datasets")
+fetch = _load("fetch_datasets", "data")
 
 
 def test_synthetic_rows_follow_the_builder_schema_and_shapes():

@@ -553,10 +553,10 @@ def mirror_to_git_datasets(out_dir: str, cache: str = "data", branch: str = "dat
     import sys
     from pathlib import Path
 
-    script = Path(__file__).resolve().parents[2] / "scripts" / "mirror_datasets_to_github.py"
+    script = Path(__file__).resolve().parents[2] / "scripts" / "data" / "mirror_datasets_to_github.py"
     cmd = [sys.executable, str(script), "--out", out_dir, "--cache", cache, "--branch", branch, "--push"]
     print("mirroring datasets to git branch " + branch + " (" + out_dir + ") ...")
-    subprocess.run(cmd, check=True, cwd=script.parents[1])
+    subprocess.run(cmd, check=True, cwd=script.parents[2])
 
 
 def parse_build_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -630,4 +630,4 @@ if __name__ == "__main__":
         try:
             mirror_to_git_datasets(args.git_datasets_out)
         except Exception as e:  # noqa: BLE001
-            print(f"git datasets branch NOT updated ({e}); rerun scripts/mirror_datasets_to_github.py to fix it")
+            print(f"git datasets branch NOT updated ({e}); rerun scripts/data/mirror_datasets_to_github.py to fix it")

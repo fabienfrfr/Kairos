@@ -77,7 +77,7 @@ mapper-lean: ## Export project structure to JSON, excluding scripts/tests/docs
 	uv run python3 mapper.py --to-json . project_structure.json --exclude scripts tests docs
 
 fetch-datasets: ## Download keep-it-simple and keep-it-simple-multimodal to data/ (needs access to huggingface.co)
-	uv run python scripts/fetch_datasets.py
+	uv run python scripts/data/fetch_datasets.py
 
 train: ## Real multimodal training from the datasets branch, no push (NAME optional, e.g. pilot-mae-transition-diffusion; omitted NAME is derived); see docs/TRAINING.md
 	uv run $(UV_TORCH_EXTRA) kairos pretrain configs/pretrain_real.yaml --no-push $(if $(NAME),--name $(NAME)) $(ARGS)
@@ -89,34 +89,34 @@ train-full: ## One epoch over 100% of both datasets, no push (NAME optional, e.g
 	uv run $(UV_TORCH_EXTRA) kairos pretrain configs/pretrain_full.yaml --no-push $(if $(NAME),--name $(NAME)) $(ARGS)
 
 eval-checkpoint: ## Plain CE per modality of a checkpoint on real rows (CKPT=checkpoints/kairos-multimodal/pilot-mae-transition-diffusion/checkpoints/best.pt)
-	uv run $(UV_TORCH_EXTRA) python scripts/check_pretraining_readiness.py eval --source hf --spec configs/pretrain_real.yaml --config configs/pretrain_real.yaml --checkpoint $(CKPT) --out eval_$(notdir $(CKPT)).json
+	uv run $(UV_TORCH_EXTRA) python scripts/experiments/check_pretraining_readiness.py eval --source hf --spec configs/pretrain_real.yaml --config configs/pretrain_real.yaml --checkpoint $(CKPT) --out eval_$(notdir $(CKPT)).json
 
 sample-pretrain: ## Small multimodal sample run on the local datasets (run fetch-datasets first)
 	uv run $(UV_TORCH_EXTRA) kairos pretrain configs/pretrain_sample.yaml --no-push --name sample
 
 datasets-branch: ## Create or update a GitHub branch with both Hub datasets (BRANCH=datasets REMOTE=<url, default origin> TEXT_ROWS=<all> MAX_FILE_MB=90)
-	uv run python scripts/mirror_datasets_to_github.py --out .datasets-branch --push --branch $(or $(BRANCH),datasets) $(if $(REMOTE),--remote $(REMOTE),) $(if $(TEXT_ROWS),--text-rows $(TEXT_ROWS),) $(if $(MAX_FILE_MB),--max-file-mb $(MAX_FILE_MB),)
+	uv run python scripts/data/mirror_datasets_to_github.py --out .datasets-branch --push --branch $(or $(BRANCH),datasets) $(if $(REMOTE),--remote $(REMOTE),) $(if $(TEXT_ROWS),--text-rows $(TEXT_ROWS),) $(if $(MAX_FILE_MB),--max-file-mb $(MAX_FILE_MB),)
 
 mirror-datasets: ## Like datasets-branch but only commits locally in OUT (OUT=../kairos-data TEXT_ROWS=20000); see docs/experiments/share_datasets.md
-	uv run python scripts/mirror_datasets_to_github.py --out $(or $(OUT),../kairos-data) --text-rows $(or $(TEXT_ROWS),20000)
+	uv run python scripts/data/mirror_datasets_to_github.py --out $(or $(OUT),../kairos-data) --text-rows $(or $(TEXT_ROWS),20000)
 
 gpu-bench: ## Seconds/step, tokens/s and peak GPU memory per batch size on the real datasets (needs fetch-datasets)
-	uv run $(UV_TORCH_EXTRA) python scripts/check_pretraining_readiness.py bench --source hf --batch-sizes 4,8,16,32 --steps 50 --out gpu_bench.json
+	uv run $(UV_TORCH_EXTRA) python scripts/experiments/check_pretraining_readiness.py bench --source hf --batch-sizes 4,8,16,32 --steps 50 --out gpu_bench.json
 
 heatmaps: ## Heatmap of the one-example grids, full against equal length (docs/paper/fig_overfit_heatmap.pdf)
-	uv run python scripts/make_heatmaps.py
+	uv run python scripts/experiments/make_heatmaps.py
 
 overfit-report: ## Convergence speed of the one-example grids: results/overfit/convergence_*.json and the paper table
-	uv run python scripts/overfit_report.py
+	uv run python scripts/experiments/overfit_report.py
 
 overfit: ## Every overfit test: text ablations, one example per modality, per scale factor (PART="multimodal scale")
-	uv run $(UV_TORCH_EXTRA) python scripts/overfit_suite.py $(if $(PART),--part $(PART)) $(ARGS)
+	uv run $(UV_TORCH_EXTRA) python scripts/experiments/overfit_suite.py $(if $(PART),--part $(PART)) $(ARGS)
 
 explore: ## Staged hyperparameter search (configs/explore.yaml): noise, scale, optim, mixture, capacity; STAGE= for one
-	uv run $(UV_TORCH_EXTRA) python scripts/explore.py run --source hf $(if $(STAGE),--stage $(STAGE)) $(ARGS)
+	uv run $(UV_TORCH_EXTRA) python scripts/experiments/explore.py run --source hf $(if $(STAGE),--stage $(STAGE)) $(ARGS)
 
 readiness: ## Check that the model trains on synthetic rows with the dataset schema (CPU, about 4 min)
-	uv run $(UV_TORCH_EXTRA) python scripts/check_pretraining_readiness.py train --per-modality 14 --lr 0.008
+	uv run $(UV_TORCH_EXTRA) python scripts/experiments/check_pretraining_readiness.py train --per-modality 14 --lr 0.008
 
 build-multimodal: ## Build + push the multimodal dataset (uv sync --group scripts first)
 	uv run --group scripts python3 scripts/pretrain/build_keep_it_simple_multimodal.py

@@ -1,11 +1,11 @@
-"""Tests for scripts/roofline.py, the source of the paper's compute table."""
+"""Tests for scripts/experiments/roofline.py, the source of the paper's compute table."""
 
 import importlib.util
 from pathlib import Path
 
 import pytest
 
-_SCRIPT = Path(__file__).parents[1] / "scripts" / "roofline.py"
+_SCRIPT = Path(__file__).parents[1] / "scripts" / "experiments" / "roofline.py"
 _spec = importlib.util.spec_from_file_location("roofline", _SCRIPT)
 roofline = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(roofline)

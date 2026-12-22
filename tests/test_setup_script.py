@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-_SCRIPT = Path(__file__).parents[1] / "scripts" / "setup_limited_sandbox_torch.sh"
+_SCRIPT = Path(__file__).parents[1] / "scripts" / "setup" / "setup_limited_sandbox_torch.sh"
 
 
 def test_script_is_executable_and_has_no_consecutive_comment_lines():

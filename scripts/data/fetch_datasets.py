@@ -1,9 +1,9 @@
 """Downloads the two pretraining datasets to a local folder so that training runs from local files.
 
-Usage: python scripts/fetch_datasets.py [--root data] [--token HF_TOKEN]
-       python scripts/fetch_datasets.py --from-github <owner>/<repo>[@ref]     (public repository made by
-                                                                            scripts/mirror_datasets_to_github.py)
-       python scripts/fetch_datasets.py --archive-url <url of a .zip>          (e.g. a GitHub Release asset)
+Usage: python scripts/data/fetch_datasets.py [--root data] [--token HF_TOKEN]
+       python scripts/data/fetch_datasets.py --from-github <owner>/<repo>[@ref]     (public repository made by
+                                                                            scripts/data/mirror_datasets_to_github.py)
+       python scripts/data/fetch_datasets.py --archive-url <url of a .zip>          (e.g. a GitHub Release asset)
 Without --from-github/--archive-url it needs network access to huggingface.co. Afterwards point `hf_data.text_repo` / `hf_data.multimodal_repo` of a config
 at the printed folders (configs/pretrain_sample.yaml does this); `datasets.load_dataset` accepts local folders.
 """
@@ -15,7 +15,7 @@ import os
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).parents[1]))
+sys.path.insert(0, str(Path(__file__).parents[2]))
 from kairos.hf_data import fetch_archive, github_archive_url, local_dirs
 
 REPOS = {"text_repo": "ffurfaro/keep-it-simple", "multimodal_repo": "ffurfaro/keep-it-simple-multimodal"}

@@ -232,7 +232,11 @@ def _experiment_diff(cfg: dict, saved: dict) -> list[tuple[str, object]]:
     """Sorted `(section.key, new value)` pairs where the launch differs from the training_config.json of an existing run with
     the same name. Only keys the launch config actually sets are compared (saved defaults never match against thin yaml), and
     bookkeeping keys never count, so this answers exactly one question: is this a different experiment?"""
-    sections = {"train": ("train_config", _RESUME_VOLATILE), "data": ("data_config", set()), "model": ("model_config", set())}
+    sections = {
+        "train": ("train_config", _RESUME_VOLATILE),
+        "data": ("data_config", set()),
+        "model": ("model_config", set()),
+    }
     diffs: list[tuple[str, object]] = []
     for section, (saved_key, skip) in sections.items():
         mine = cfg.get(section) or {}
@@ -314,7 +318,7 @@ def pick_batch_size(results: list[dict], total_mb: float, fraction: float = MEMO
 
 def bench_command(config: str, no_compile: bool, out: Path) -> list[str]:
     cmd = [
-        sys.executable, str(ROOT / "scripts" / "check_pretraining_readiness.py"), "bench", "--source", "hf",
+        sys.executable, str(ROOT / "scripts" / "experiments" / "check_pretraining_readiness.py"), "bench", "--source", "hf",
         "--spec", config, "--config", config, "--batch-sizes", ",".join(map(str, BENCH_SIZES)),
         "--steps", str(BENCH_STEPS), "--out", str(out),
     ]  # fmt: skip

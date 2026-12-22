@@ -1,4 +1,4 @@
-"""Hermetic check that scripts/pilot_curves.py pulls run curves straight off a git branch."""
+"""Hermetic check that scripts/experiments/pilot_curves.py pulls run curves straight off a git branch."""
 
 import json
 import subprocess
@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).parents[1] / "scripts"))
+sys.path.insert(0, str(Path(__file__).parents[1] / "scripts" / "experiments"))
 
 from pilot_curves import RUNS_FOLDER, extract, plot, stage_marks
 
@@ -18,10 +18,21 @@ def fake_repo(tmp_path):
     base = repo / RUNS_FOLDER / "good-run"
     base.mkdir(parents=True)
     rows = [json.dumps({"event": "start", "step": 0})]
-    rows += [json.dumps({"event": "step", "step": i, "epoch": i / 10.0, "loss": 5.0 - 0.01 * i, "lr": 0.001}) for i in range(1, 6)]
-    rows += [json.dumps({"event": "eval", "step": 4, "eval_loss": 4.9}), json.dumps({"event": "end", "completed": True, "best_loss": 4.4})]
+    rows += [
+        json.dumps({"event": "step", "step": i, "epoch": i / 10.0, "loss": 5.0 - 0.01 * i, "lr": 0.001})
+        for i in range(1, 6)
+    ]
+    rows += [
+        json.dumps({"event": "eval", "step": 4, "eval_loss": 4.9}),
+        json.dumps({"event": "end", "completed": True, "best_loss": 4.4}),
+    ]
     (base / "metrics.jsonl").write_text("\n".join(rows) + "\n", encoding="utf-8")
-    (base / "training_config.json").write_text(json.dumps({"train_config": {"lr": 0.001, "epochs": 2, "mae_epochs": 1, "transition_epochs": 0, "diffusion_epochs": 1}}), encoding="utf-8")
+    (base / "training_config.json").write_text(
+        json.dumps(
+            {"train_config": {"lr": 0.001, "epochs": 2, "mae_epochs": 1, "transition_epochs": 0, "diffusion_epochs": 1}}
+        ),
+        encoding="utf-8",
+    )
     (base / "launch.json").write_text(json.dumps({"overrides": ["train.lr=0.001"], "gpu": "RTX"}), encoding="utf-8")
     # a run folder without metrics.jsonl must be ignored, not crash
     (repo / RUNS_FOLDER / "no-metrics").mkdir()
@@ -63,5 +74,9 @@ def test_stage_marks_from_epoch_plan(fake_repo):
 def test_plot_writes_three_figures(fake_repo, tmp_path):
     result = extract(fake_repo, "mirror")
     paths = plot(result, str(tmp_path / "pdfs"))
-    assert [Path(p).name for p in paths] == ["fig_pilot_train_loss.pdf", "fig_pilot_eval.pdf", "fig_pilot_modality_ce.pdf"]
+    assert [Path(p).name for p in paths] == [
+        "fig_pilot_train_loss.pdf",
+        "fig_pilot_eval.pdf",
+        "fig_pilot_modality_ce.pdf",
+    ]
     assert all(Path(p).stat().st_size > 0 for p in paths)

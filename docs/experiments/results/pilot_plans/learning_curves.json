@@ -1,7 +1,7 @@
 {
  "plan": {
   "batch_size": 4,
-  "command": "scripts/run_curve_seeds.sh",
+  "command": "scripts/experiments/run_curve_seeds.sh",
   "eval_every": 25,
   "lr": 0.008,
   "reference": "learning_curves_real_audio32.json",

@@ -1,6 +1,6 @@
 """Reproduces the convergence experiments of the paper (tables, flow matching, held-out, curriculum).
 
-Usage: python scripts/run_convergence_experiments.py tables|flow|heldout|curriculum|report [--budget-s N]
+Usage: python scripts/experiments/run_convergence_experiments.py tables|flow|heldout|curriculum|report [--budget-s N]
 Results go to docs/experiments/results/<experiment>.json (a list of records; .jsonl is git-ignored) (curves to results/curves/); finished runs are skipped.
 """
 
@@ -18,7 +18,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 from run_training_algorithms import parse_output
 
-ROOT = Path(__file__).parents[1]
+ROOT = Path(__file__).parents[2]
 OUT = ROOT / "docs" / "experiments" / "results"
 TABLE_FLAGS = ["--mask-p-max", "0.3", "--no-mask-reweight"]
 FULL_RANGE = {"flow_mdlm_control": ["--mask-reweight"], "flow_dfm_linear": ["--no-mask-reweight"]}

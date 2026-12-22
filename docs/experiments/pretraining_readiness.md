@@ -6,7 +6,7 @@ Question: can the model of `configs/pretrain.yaml` be trained on the multimodal 
 ## What could and could not be checked
 
 - **Hugging Face is not reachable from the sandbox** (DNS failure), so the first part of this document used synthetic rows. The
-  datasets were later mirrored to a GitHub branch and read from there: see "Real data" below. `python scripts/fetch_datasets.py`
+  datasets were later mirrored to a GitHub branch and read from there: see "Real data" below. `python scripts/data/fetch_datasets.py`
   (`make fetch-datasets`) downloads both repos once network access exists; `configs/pretrain_sample.yaml` then trains from the
   local folders (`make sample-pretrain`). Set `HF_TOKEN` if the repos are private or gated.
 - **What was run instead**: synthetic rows with the exact row schema and array shapes written by
@@ -159,8 +159,8 @@ at this scale.
 ## Reproduce
 
 ```bash
-python scripts/check_pretraining_readiness.py data --per-modality 6 --scale-factors '{}'   # tokens per modality, default factors
-python scripts/check_pretraining_readiness.py train --per-modality 14 --lr 0.008 \
+python scripts/experiments/check_pretraining_readiness.py data --per-modality 6 --scale-factors '{}'   # tokens per modality, default factors
+python scripts/experiments/check_pretraining_readiness.py train --per-modality 14 --lr 0.008 \
   --run-dir /tmp/readiness --out docs/experiments/results/pretraining_readiness_lr0.008.json   # about 200 s
 ```
 

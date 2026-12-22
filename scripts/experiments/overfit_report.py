@@ -5,12 +5,14 @@ from __future__ import annotations
 import argparse
 import glob
 import json
+import sys
 from pathlib import Path
 
+ROOT = Path(__file__).parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
 from exploration.curves import convergence_table, load_runs
 from exploration.modalities import LABEL, ORDER
 
-ROOT = Path(__file__).parents[1]
 OVERFIT = ROOT / "docs" / "experiments" / "results" / "overfit"
 TABLE = ROOT / "docs" / "paper" / "tables" / "overfit_speed.tex"
 WIDTH = 6
