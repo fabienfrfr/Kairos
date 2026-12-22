@@ -1,9 +1,11 @@
 """Builds keep-it-simple-multimodal: image/audio/video/lidar/control captions."""
 
+import argparse
 import io
 import json
 import os
 import pickle
+import subprocess
 import tarfile
 
 import numpy as np
@@ -545,15 +547,30 @@ def pull_from_hub(repo_id: str = HF_REPO_ID) -> list[dict]:
     return list(load_dataset(repo_id, split="train"))
 
 
-if __name__ == "__main__":
-    import argparse
+def mirror_to_git_datasets(out_dir: str, cache: str = "data", branch: str = "datasets") -> None:
+    """Same end-of-run git step as training weights have on the `models` branch: re-shards both HF datasets under GitHub's
+    100 MB cap and pushes them to `origin/<branch>` (git uses your own credentials, so this must run where you are logged in)."""
+    import subprocess
+    import sys
+    from pathlib import Path
 
-    import torch
+    script = Path(__file__).resolve().parents[2] / "scripts" / "mirror_datasets_to_github.py"
+    cmd = [sys.executable, str(script), "--out", out_dir, "--cache", cache, "--branch", branch, "--push"]
+    print("mirroring datasets to git branch " + branch + " (" + out_dir + ") ...")
+    subprocess.run(cmd, check=True, cwd=script.parents[1])
 
+
+def parse_build_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", default="data/keep-it-simple-multimodal.pt", help="Local .pt output path.")
     parser.add_argument("--repo", default=HF_REPO_ID, help="HF dataset repo id to push to.")
     parser.add_argument("--no-push", action="store_true", help="Skip pushing to the HF Hub.")
+    parser.add_argument(
+        "--git-datasets-out",
+        default=".datasets-branch",
+        help="git working copy where the datasets branch is mirrored (ignored by git; .gitignore).",
+    )
+    parser.add_argument("--no-git-push", action="store_true", help="Skip mirroring to the git datasets branch.")
     parser.add_argument(
         "--force-rebuild",
         nargs="*",
@@ -562,7 +579,19 @@ if __name__ == "__main__":
         help="Re-fetch RAW source rows for these sources (clears their raw cache; no names = all). "
         "Processing is always re-run anyway.",
     )
-    args = parser.parse_args()
+    return parser.parse_args(argv)
+
+
+if __name__ == "__main__":
+    import torch
+
+    args = parse_build_args()
+
+
+if __name__ == "__main__":
+    import torch
+
+    args = parse_build_args()
 
     builders = {
         "image_bbox": build_image_bbox,
@@ -596,3 +625,10 @@ if __name__ == "__main__":
 
     if not args.no_push:
         push_to_hub(examples, args.repo)
+
+    # end-of-run git step, like training weights have on the `models` branch; a failure here must not hide the build above
+    if not args.no_git_push and not args.no_push:
+        try:
+            mirror_to_git_datasets(args.git_datasets_out)
+        except Exception as e:  # noqa: BLE001
+            print(f"git datasets branch NOT updated ({e}); rerun scripts/mirror_datasets_to_github.py to fix it")

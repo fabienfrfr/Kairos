@@ -185,7 +185,10 @@ def commit(out: Path, remote: str | None, push: bool, branch: str = "main") -> b
     git(out, "add", "-A")
     changed = git_output("-C", str(out), "diff", "--cached", "--quiet").returncode != 0
     if changed:
-        identity = ["-c", "user.name=kairos", "-c", "user.email=kairos@example.invalid"]
+        # prefer the user's own git identity (repo or global config); fall back to a neutral one on fresh setups
+        email = git_output("config", "--get", "user.email", cwd=out).stdout.strip()
+        name = git_output("config", "--get", "user.name", cwd=out).stdout.strip()
+        identity = [] if email and name else ["-c", "user.name=kairos", "-c", "user.email=kairos@example.invalid"]
         git(out, *identity, "commit", "-m", "Update pretraining dataset mirror")
     if remote:
         remotes = git_output("-C", str(out), "remote").stdout.split()
