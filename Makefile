@@ -79,16 +79,16 @@ mapper-lean: ## Export project structure to JSON, excluding scripts/tests/docs
 fetch-datasets: ## Download keep-it-simple and keep-it-simple-multimodal to data/ (needs access to huggingface.co)
 	uv run python scripts/fetch_datasets.py
 
-train: ## Real multimodal training from the datasets branch, no push (NAME=real_01 ARGS="--set data.batch_size=32"); see docs/TRAINING.md
-	uv run $(UV_TORCH_EXTRA) kairos pretrain configs/pretrain_real.yaml --no-push --name $(or $(NAME),real_01) $(ARGS)
+train: ## Real multimodal training from the datasets branch, no push (NAME optional, e.g. pilot-mae-transition-diffusion; omitted NAME is derived); see docs/TRAINING.md
+	uv run $(UV_TORCH_EXTRA) kairos pretrain configs/pretrain_real.yaml --no-push $(if $(NAME),--name $(NAME)) $(ARGS)
 
-train-gpu: ## One command on Linux or Windows: python train.py (checks the card, measures the batch, resumes). NAME=real_01
-	python train.py --name $(or $(NAME),real_01)
+train-gpu: ## One command on Linux or Windows: python train.py (checks the card, measures the batch, resumes). NAME optional
+	python train.py $(if $(NAME),--name $(NAME))
 
-train-full: ## One epoch over 100% of both datasets, no push (NAME=full_01 ARGS="--set data.batch_size=64"); read docs/TRAINING.md "Scope" first
-	uv run $(UV_TORCH_EXTRA) kairos pretrain configs/pretrain_full.yaml --no-push --name $(or $(NAME),full_01) $(ARGS)
+train-full: ## One epoch over 100% of both datasets, no push (NAME optional, e.g. full-diffusion); read docs/TRAINING.md "Scope" first
+	uv run $(UV_TORCH_EXTRA) kairos pretrain configs/pretrain_full.yaml --no-push $(if $(NAME),--name $(NAME)) $(ARGS)
 
-eval-checkpoint: ## Plain CE per modality of a checkpoint on real rows (CKPT=checkpoints/kairos-multimodal/real_01/checkpoints/last.pt)
+eval-checkpoint: ## Plain CE per modality of a checkpoint on real rows (CKPT=checkpoints/kairos-multimodal/pilot-mae-transition-diffusion/checkpoints/best.pt)
 	uv run $(UV_TORCH_EXTRA) python scripts/check_pretraining_readiness.py eval --source hf --spec configs/pretrain_real.yaml --config configs/pretrain_real.yaml --checkpoint $(CKPT) --out eval_$(notdir $(CKPT)).json
 
 sample-pretrain: ## Small multimodal sample run on the local datasets (run fetch-datasets first)

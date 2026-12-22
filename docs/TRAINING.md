@@ -28,7 +28,7 @@ the config to use another `owner/repo@branch`). To train from the Hub or from lo
 | Same with overrides | `make train NAME=real_02 ARGS="--set data.batch_size=32 --set train.lr=0.003 --set hf_data.text_pct=5"` |
 | Resume | rerun the same command (picks up `last.pt` of the run) |
 | Start over | add `--force-restart` to `ARGS` |
-| Plain CE per modality of a checkpoint | `make eval-checkpoint CKPT=checkpoints/kairos-multimodal/real_01/checkpoints/last.pt` |
+| Plain CE per modality of a checkpoint | `make eval-checkpoint CKPT=checkpoints/kairos-multimodal/pilot-mae-transition-diffusion/checkpoints/best.pt` |
 | Curves | `tensorboard --logdir checkpoints` |
 | Per-modality learning curves on a small real subset (memorization set vs unseen rows) | `python scripts/learning_curves.py run --steps 400 --rows 8 --eval-every 25 --work /tmp/learning_curves` (about 40 min on one CPU core; rerun the same command after a time limit to resume) |
 | Plot them | `bash scripts/run_curve_seeds.sh` (seeds 0-2, rerun until "all seeds done"), then `learning_curves.plot_seeds` |

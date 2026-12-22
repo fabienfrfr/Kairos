@@ -2,7 +2,7 @@
 
 Made for native Windows with an NVIDIA RTX 50 series card (compute capability 12.0), and valid on any CUDA GPU:
     train.bat                                  (Windows: installs everything, then calls this script)
-    python scripts/train_gpu.py [--name real_01] [--batch-size auto|N] [--check] [--dry-run]
+    python scripts/train_gpu.py [--name NAME] [--batch-size auto|N] [--check] [--dry-run]  # --name optional: derived from the args when omitted
 
 What it does, in order:
   1. finds the GPU and checks that this PyTorch build contains kernels for it (RTX 50 needs a CUDA 12.8 or newer build);
@@ -101,8 +101,10 @@ def bench_command(config: str, no_compile: bool, out: Path) -> list[str]:
     return cmd + (["--no-compile"] if no_compile else [])
 
 
-def train_command(config: str, name: str, batch_size: int, overrides: list[str]) -> list[str]:
-    cmd = [sys.executable, "-c", "from kairos.cli import app; app()", "pretrain", config, "--no-push", "--name", name]
+def train_command(config: str, name: str | None, batch_size: int, overrides: list[str]) -> list[str]:
+    cmd = [sys.executable, "-c", "from kairos.cli import app; app()", "pretrain", config, "--no-push"]
+    if name:
+        cmd += ["--name", name]
     for item in [f"data.batch_size={batch_size}", *overrides]:
         cmd += ["--set", item]
     return cmd
@@ -129,7 +131,7 @@ def choose_batch_size(opts, gpu: dict, env_extra: dict[str, str], no_compile: bo
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument(
-        "--name", default="real_01", help="run name: checkpoints go to checkpoints/kairos-multimodal/<name>"
+        "--name", default=None, help="run name; when omitted, derived from the config (e.g. pilot-mae-transition-diffusion)"
     )
     parser.add_argument("--config", default="configs/pretrain_real.yaml")
     parser.add_argument("--batch-size", default="auto", help="'auto' measures, or a number")
@@ -164,7 +166,8 @@ def main(argv: list[str] | None = None) -> int:
         print("Would run:", " ".join(train_command(opts.config, opts.name, size, overrides)))
         return 0
     size = choose_batch_size(opts, gpu, env_extra, not triton_ok)
-    print(f"Training {opts.name}; rerun the same command to resume.", flush=True)
+    if opts.name:  # no --name given: the subprocess prints "run name (auto): ..." itself
+        print(f"Training {opts.name}; rerun the same command to resume.", flush=True)
     return run(train_command(opts.config, opts.name, size, overrides), env_extra)
 
 

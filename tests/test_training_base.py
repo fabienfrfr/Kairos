@@ -48,9 +48,9 @@ def test_documented_make_targets_exist_and_paths_match_the_run_directory():
     for target in ("train", "eval-checkpoint", "gpu-bench", "datasets-branch", "sample-pretrain"):
         assert re.search(rf"^{target}:", makefile, re.MULTILINE), target
         assert f"make {target}" in doc or target in doc
-    assert "kairos pretrain configs/pretrain_real.yaml --no-push --name" in makefile
-    assert "checkpoints/kairos-multimodal/real_01/checkpoints/last.pt" in makefile + doc
-    assert _config()["train"]["run_dir"] == "checkpoints/kairos-multimodal/real_01"
+    assert "kairos pretrain configs/pretrain_real.yaml --no-push" in makefile
+    assert "checkpoints/kairos-multimodal/pilot-mae-transition-diffusion/checkpoints/best.pt" in makefile + doc
+    assert _config()["train"]["run_dir"] == "checkpoints/kairos-multimodal/pilot-mae-transition-diffusion"
 
 
 @pytest.mark.integration

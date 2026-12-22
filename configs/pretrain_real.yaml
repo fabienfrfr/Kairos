@@ -1,9 +1,9 @@
 # Training base: the multimodal model of pretrain.yaml trained on the two datasets read from the GitHub branch `datasets`
 # (make datasets-branch), with the settings chosen in docs/experiments/pretraining_readiness.md.
 #
-#   make train                                  # kairos pretrain configs/pretrain_real.yaml --no-push --name real_01
-#   make train NAME=real_02 ARGS="--set data.batch_size=32 --set train.lr=0.003"
-#   make eval-checkpoint CKPT=checkpoints/kairos-multimodal/real_01/checkpoints/last.pt
+#   make train                                  # name derived from the args, e.g. pilot-mae-transition-diffusion (see docs/TRAINING.md)
+#   make train NAME=lr_sweep ARGS="--set data.batch_size=32 --set train.lr=0.003"
+#   make eval-checkpoint CKPT=checkpoints/kairos-multimodal/pilot-mae-transition-diffusion/checkpoints/best.pt
 #
 # What differs from pretrain.yaml: data from the branch (1% random text sample = about 13 000 windows with the multimodal rows;
 # eval_pct and text_pct are percentages), modality_scale_factors so that one example fits a 1024-token window, lr 8e-3 (best of
@@ -46,5 +46,5 @@ data:
   modality_scale_factors: {image_caption: 2, video_caption: 4, lidar: 4, audio_caption: 16, control: 8}
 train: {lr: 0.008, mae_epochs: 1, transition_epochs: 1, diffusion_epochs: 2, mask_eps: 0.001, mask_mae_p_max: 0.3,
   mask_mae_reweight: false, mask_p_max: 1.0, mask_reweight: true, save_every: 400, eval_every: 100, eval_batches: 4,
-  run_dir: checkpoints/kairos-multimodal/real_01, hub_repo_id: null, hub_push_every_ckpt: false, hub_private: false,
+  run_dir: checkpoints/kairos-multimodal/pilot-mae-transition-diffusion, hub_repo_id: null, hub_push_every_ckpt: false, hub_private: false,
   warmup_frac: 0.05, last_ckpt_every: 50}

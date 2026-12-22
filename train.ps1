@@ -1,7 +1,7 @@
 # Installs what is missing (uv, Python 3.12, the CUDA build of PyTorch, this project) and starts the training.
 # Run it with train.bat. Rerun the same command to resume: checkpoints are in checkpoints\kairos-multimodal\<Name>.
 param(
-    [string]$Name = "real_01",
+    [string]$Name = "",  # optional; omitted -> derived from the arguments (e.g. pilot-mae-transition-diffusion)
     [string]$BatchSize = "auto",
     [switch]$Check
 )
@@ -34,7 +34,9 @@ Invoke-Checked "installing PyTorch"
 uv pip install --python $py --torch-backend=auto -e .
 Invoke-Checked "installing the project"
 
-$argsList = @("scripts\train_gpu.py", "--name", $Name, "--batch-size", $BatchSize)
+$argsList = @("scripts\train_gpu.py")
+if ($Name) { $argsList += @("--name", $Name) }
+$argsList += @("--batch-size", $BatchSize)
 if ($Check) { $argsList += "--check" }
 & $py @argsList
 exit $LASTEXITCODE

@@ -420,7 +420,7 @@ def parse(argv: list[str] | None) -> argparse.Namespace:
                     derived = base_name + _diff_suffix(forks)
             except Exception:
                 derived = None  # unreadable config: fall back to the historic default below
-        opts.name = derived or ("smoke" if opts.smoke else "real_01")
+        opts.name = derived or ("smoke" if opts.smoke else "real")
         print(f"run name (auto): {opts.name} — pass --name to override")
     return opts
 

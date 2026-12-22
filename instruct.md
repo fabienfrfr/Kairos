@@ -1,5 +1,7 @@
 # Instruct
 
+Récuperer le projet complet https://github.com/fabienfrfr/Kairos
+
 ## Workflow Initial
 1. Lister les fichiers du projet
 2. Identifier le type de profil.

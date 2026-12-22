@@ -1,7 +1,7 @@
 # One epoch over 100% of both datasets (about 898 M bytes of text + 5.4 M multimodal tokens, about 883 000 windows of 1024 tokens).
 #
-#   make train-full                                      # kairos pretrain configs/pretrain_full.yaml --no-push --name full_01
-#   make train-full NAME=full_02 ARGS="--set data.batch_size=64 --set hf_data.multimodal_repeat=20"
+#   make train-full                                      # name derived from the args: full-diffusion (see docs/TRAINING.md)
+#   make train-full NAME=repeat ARGS="--set data.batch_size=64 --set hf_data.multimodal_repeat=20"
 #
 # Read docs/TRAINING.md ("Scope") before launching. Points that matter:
 #  - Epochs are whole numbers and the curriculum stages are counted in epochs, so one epoch means NO curriculum here: mae_epochs 0,
