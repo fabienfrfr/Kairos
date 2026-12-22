@@ -452,8 +452,13 @@ def test_optimizer_uses_fused_adamw_when_cuda_available(tmp_path, model_config, 
     assert pipe.optimizer.defaults["fused"] is True
 
 
-def test_optimizer_is_not_fused_without_cuda(built_pipeline):
-    assert built_pipeline.optimizer.defaults["fused"] is False
+def test_optimizer_is_not_fused_without_cuda(tmp_path, model_config, text_examples, monkeypatch):
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    pipe = _unbuilt_pipe(tmp_path, model_config, text_examples)
+
+    pipe.build()
+
+    assert pipe.optimizer.defaults["fused"] is False
 
 
 # --------------------------------------------------------------------- num_workers
