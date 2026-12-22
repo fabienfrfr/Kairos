@@ -1799,6 +1799,23 @@ def test_memory_gate_does_not_amplify_recurrent_state():
         assert float(state.caches[0].ssm_caches[layer].detach().abs().max()) <= 1000.0
 
 
+def test_memory_gate_is_convex_and_non_expansive():
+    """Even with the learned gate saturated, the state must stay inside the convex hull of its inputs."""
+    from kairos.modeling import KairosMemoryGate
+
+    state_dim = 16
+    gate = KairosMemoryGate(state_dim=state_dim)
+    with torch.no_grad():
+        gate.gate_logit.fill_(20.0)  # sigmoid ~ 1: no damping from the blend gate
+    state_t = torch.randn(3, state_dim) * 100.0
+    memory = torch.randn(4, state_dim) * 50.0
+    out = gate(state_t, memory)
+    bound = max(float(state_t.abs().max()), float(memory.abs().max()))
+    assert torch.isfinite(out).all()
+    assert out.detach().abs().max().item() <= bound + 1e-5
+    assert out.dtype == state_t.dtype
+
+
 def test_optimizer_step_skips_nonfinite_gradients(built_pipeline, monkeypatch):
     """A NaN gradient must not be applied to the weights."""
     before = {n: p.detach().clone() for n, p in built_pipeline.model.named_parameters()}

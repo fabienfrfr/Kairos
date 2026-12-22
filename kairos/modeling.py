@@ -213,25 +213,31 @@ class KairosMultiCache(DynamicCache):
 
 
 class KairosMemoryGate(nn.Module):
-    """Cross-attention gate over a low-rank bottleneck; blends state_t with a memory bank."""
+    """Non-expansive convex gate over a memory bank.
+
+    Low-rank scores select a convex combination of the actual memory states (never a free readout
+    projection), then a learned sigmoid gate blends it with `state_t`. Because both operations are
+    convex, ||out|| <= max(||state_t||, max_i ||memory_i||) by construction: a bad training step
+    cannot make the recurrent state explode across batches.
+    """
 
     def __init__(self, state_dim, bottleneck_dim=None):
         super().__init__()
         self.bottleneck_dim = bottleneck_dim or max(8, round(math.sqrt(state_dim) / 4))
-        self.down = nn.Linear(state_dim, self.bottleneck_dim)
-        self.up = nn.Linear(self.bottleneck_dim, state_dim)
-        self.context_attn = nn.MultiheadAttention(self.bottleneck_dim, num_heads=1, batch_first=True)
+        self.down = nn.Linear(state_dim, self.bottleneck_dim, bias=False)
+        self.score = nn.Linear(self.bottleneck_dim, 1, bias=False)
+        self.gate_logit = nn.Parameter(torch.zeros(()))
 
     def forward(self, state_t, memory=None):
-        """state_t: (B, D). memory: (M, D) or None. Returns (B, D)."""
+        """state_t: (B, D). memory: (M, D) or None. Returns (B, D) with state_t's dtype."""
         if memory is None or memory.size(0) == 0:
             return state_t
         if memory.size(0) == 1:
             return memory[0].expand_as(state_t).contiguous()
-        q = self.down(state_t).unsqueeze(1)
-        kv = torch.cat([q, self.down(memory).unsqueeze(0).expand(state_t.size(0), -1, -1)], dim=1)
-        out, _ = self.context_attn(q, kv, kv)
-        return self.up(out.squeeze(1))
+        weights = torch.softmax(self.score(self.down(memory)).squeeze(-1), dim=0)  # (M,), sums to 1
+        mixed = torch.einsum("m,md->d", weights.float(), memory.float()).to(memory.dtype)
+        g = torch.sigmoid(self.gate_logit)
+        return ((1.0 - g) * state_t + g * mixed.expand_as(state_t)).to(state_t.dtype)
 
 
 def gate_memory_bank(model, memory_caches: list, batch_size: int) -> "KairosMultiCache":
@@ -254,14 +260,7 @@ def gate_memory_bank(model, memory_caches: list, batch_size: int) -> "KairosMult
             memory = torch.nan_to_num(torch.cat(parts, dim=0), nan=0.0, posinf=0.0, neginf=0.0)
             state_t = memory.new_zeros(batch_size, memory.shape[1])
             blended = gate(state_t, memory)
-            # The gate's `up` projection is unconstrained: a gain > 1 would amplify the recurrent state
-            # exponentially across batches until bf16 overflows. Keep the scale of `memory` with a decay.
-            mem_scale = memory.float().norm(dim=-1).amax().clamp(min=1e-6)
-            blend_scale = blended.float().norm(dim=-1).amax().clamp(min=1e-6)
-            blended = torch.nan_to_num(blended * (0.9 * mem_scale / blend_scale), nan=0.0, posinf=0.0, neginf=0.0)
-            new_cache.caches[scale_idx].ssm_caches[layer_idx] = blended.reshape(batch_size, *per_row_shape).to(
-                memory.dtype
-            )
+            new_cache.caches[scale_idx].ssm_caches[layer_idx] = blended.reshape(batch_size, *per_row_shape)
     return new_cache
 
 
