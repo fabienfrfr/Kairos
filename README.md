@@ -130,28 +130,9 @@ CPU smoke test, the resume and the report were run end to end.
 
 ## Data & training
 
-1. Build the multimodal pilot dataset (resumable, pushes to
-   [`ffurfaro/keep-it-simple-multimodal`](https://huggingface.co/datasets/ffurfaro/keep-it-simple-multimodal)):
-   `make build-multimodal`. Two sources are gated on the Hub
-   ([finevideo](https://huggingface.co/datasets/HuggingFaceFV/finevideo),
-   [Cosmos-Transfer-LidarGen](https://huggingface.co/datasets/nvidia/Cosmos-Transfer-LidarGen-Example)):
-   accept their terms, then `huggingface-cli login` or export `HF_TOKEN`.
-2. Train with the [marimo](https://marimo.io) notebook: `make notebook` (`notebook/kairos_pretraining.py`).
-   It uses `ffurfaro/keep-it-simple` (text) and `ffurfaro/keep-it-simple-multimodal`, and logs to TensorBoard.
-3. Push: `pipe.push_to_hub("ffurfaro/kairos")` (native HF format, checkpoints, TensorBoard run, model card).
-
-Training base: `make train` launches the multimodal training from `configs/pretrain_real.yaml` (lr, scale factors and data settings
-chosen on the real rows), `make eval-checkpoint CKPT=...` gives the plain CE per modality of a checkpoint; commands, resume,
-overrides and every training mode (diffusion from start, MAE-only, transition→diffusion, full curriculum) are in
-[`docs/TRAINING.md`](docs/TRAINING.md).
-
-Datasets without Hugging Face access: `make datasets-branch` publishes both datasets as a branch of this repository, and
-`hf_data.github: <user>/<repo>@datasets` (see `configs/pretrain_sample_github.yaml`) or
-`kairos.hf_data.load_github_datasets("<user>/<repo>@datasets")` imports them back (`docs/experiments/share_datasets.md`).
-
-A small multimodal sample run with the settings that converged fastest (lr 8e-3 and per-modality scale factors) is
-`make fetch-datasets` then `make sample-pretrain`; what was verified without the Hub, and what was not, is in
-`docs/experiments/pretraining_readiness.md`.
+Datasets: what they are, how to build them, Hub gating, GitHub mirroring and token sizes in
+[`docs/DATASETS.md`](docs/DATASETS.md). Training: commands, resume, overrides and every curriculum mode in
+[`docs/TRAINING.md`](docs/TRAINING.md); readiness audits and ablation logs in [`docs/experiments/`](docs/experiments/README.md).
 
 **Next step** (from the paper): a pretraining run with held-out loss per stage and modality, and a bits-per-byte
 comparison with Pythia-14M.
