@@ -2,6 +2,14 @@
 
 This branch holds **training checkpoints only** — no Python code (it is an orphan branch, unrelated history from `dev`).
 
+## Repository layout: three branches, three assets
+
+- `dev` / `main`: the Python code.
+- `models` (this branch): training checkpoints, pushed here after runs so weights survive anywhere and can be fetched on another machine without cloning the code.
+- `datasets`: parquet mirrors of the Hugging Face datasets (`keep-it-simple`, `keep-it-simple-multimodal`), which the training loads offline via `kairos/hf_data.py`.
+
+A run therefore needs **both** the code (from `dev`) and its checkpoint folder (from `models`, copied back into `checkpoints/`).
+
 ## Layout
 
 ```text
@@ -30,7 +38,11 @@ One folder per run name (`--name real_full` → `checkpoints/kairos-multimodal/r
 Compatibility caveat: checkpoints carry a state dict tied to the model architecture of their commit — after an
 architecture change (e.g. the memory-gate rewrite), older runs are not reloadable and need a fresh start.
 
-## Updating this branch
+## Updating these branches
 
-Sync is manual for now: copy new run folders here, commit, `git push`. An automated `scripts/sync_models.py`
-is planned but not yet implemented.
+- **Weights (`models`)**: manual for now — copy new run folders into `checkpoints/`, commit, `git push`. An automated
+  `scripts/sync_models.py` is planned but not yet implemented.
+- **Data (`datasets`)**: automatic — the dataset build script ends with the mirror step: after pushing to Hugging Face,
+  `scripts/mirror_datasets_to_github.py` re-shards both datasets under GitHub's 100 MB limit and pushes them to
+  `origin/datasets`. To run it manually:
+  `python scripts/mirror_datasets_to_github.py --out .datasets-branch --push --branch datasets`
