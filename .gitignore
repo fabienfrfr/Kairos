@@ -249,3 +249,4 @@ __marimo__/
 # ai
 .aider*
 outbox_kairos.zip
+gpu_bench.json
