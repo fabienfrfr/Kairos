@@ -55,11 +55,14 @@ def detect_gpu() -> dict | None:
         "arch_list": list(torch.cuda.get_arch_list()),
         "torch": torch.__version__,
         "cuda": torch.version.cuda,
+        "hip": torch.version.hip,
     }
 
 
 def arch_problem(gpu: dict) -> str | None:
     """A message when the installed PyTorch has no kernels for this GPU, else None."""
+    if gpu.get("hip"):  # ROCm builds expose HIP through the torch.cuda namespace; no sm_* arch list applies
+        return None
     major, minor = gpu["capability"]
     if {f"sm_{major}{minor}", f"compute_{major}{minor}"} & set(gpu["arch_list"]):
         return None

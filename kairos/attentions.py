@@ -1,3 +1,4 @@
+import importlib.util
 import inspect
 import math
 import os
@@ -31,6 +32,8 @@ except Exception:  # noqa: BLE001 - flex compile can fail; must not crash import
 def _can_fuse_flex():
     if not torch.cuda.is_available() or torch.version.hip is not None:
         return False  # FlexAttention's fused Triton path is validated on CUDA, not ROCm
+    if importlib.util.find_spec("triton") is None:
+        return False  # torch.compile(flex_attention) needs Triton (not available on native Windows)
     try:
         cap = torch.cuda.get_device_capability(torch.cuda.current_device())
     except RuntimeError:

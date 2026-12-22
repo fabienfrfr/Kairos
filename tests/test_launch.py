@@ -28,6 +28,8 @@ def test_a_torch_build_without_the_gpu_architecture_is_refused_with_the_fix():
     old = {**BLACKWELL, "arch_list": ["sm_80", "sm_90"], "torch": "2.5.1+cu124", "cuda": "12.4"}
     message = lg.arch_problem(old)
     assert "12.0" in message and "--torch-backend=auto" in message
+    rocm = {**old, "arch_list": ["gfx942"], "torch": "2.13.0+rocm10.0.0", "cuda": None, "hip": "6.3"}
+    assert lg.arch_problem(rocm) is None
 
 
 def test_without_triton_the_triton_paths_are_turned_off_and_windows_gets_no_workers():

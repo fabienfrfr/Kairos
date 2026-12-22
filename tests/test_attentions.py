@@ -1077,3 +1077,10 @@ def test_can_fuse_flex_false_on_rocm_even_if_cuda_reports_available(monkeypatch)
     monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
     monkeypatch.setattr(torch.version, "hip", "5.7.0")
     assert _can_fuse_flex() is False
+
+
+def test_can_fuse_flex_false_without_triton(monkeypatch):
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    monkeypatch.setattr(torch.version, "hip", None)
+    monkeypatch.setattr("importlib.util.find_spec", lambda name: None)
+    assert _can_fuse_flex() is False

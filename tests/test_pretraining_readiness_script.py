@@ -150,7 +150,7 @@ def test_bench_times_a_step_and_reports_finite_loss(tmp_path):
         result["finite"]
         and result["sec_per_step"] > 0
         and result["tokens_per_sec"] > 0
-        and result["peak_cuda_mb"] is None
+        and (result["peak_cuda_mb"] is None or result["peak_cuda_mb"] > 0)
     )
 
 

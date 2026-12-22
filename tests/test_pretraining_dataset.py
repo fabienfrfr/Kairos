@@ -518,20 +518,20 @@ def test_skip_warning_fires_on_every_call_not_just_the_first(tokenizer):
 
 def test_large_multimodal_build_does_not_materialize_everything_in_process_memory(tokenizer):
     """Regression: _build_multimodal must stream, not materialize the whole table in RAM."""
-    import resource
+    from kairos.utils import process_peak_rss_mb
 
     n_examples = 4000
     examples = [
         make_example("lidar", points=np.random.uniform(-10, 10, (64, 4)).astype(np.float32)) for _ in range(n_examples)
     ]
-    rss_before = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss  # KB, peak-so-far
+    rss_before = process_peak_rss_mb()  # MiB, peak-so-far
     ds = KairosPretrainingDataset(multimodal_examples=examples, tokenizer=tokenizer, max_len=256, stride=1)
-    rss_after = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    rss_after = process_peak_rss_mb()
 
     assert len(ds) > 0
     # a fully in-memory table would grow RSS by tens/hundreds of MB; a streamed build stays <50MB.
-    assert (rss_after - rss_before) / 1024 < 50, (
-        f"RSS grew {(rss_after - rss_before) / 1024:.1f} MB building {n_examples} examples — "
+    assert rss_after - rss_before < 50, (
+        f"RSS grew {rss_after - rss_before:.1f} MB building {n_examples} examples — "
         "looks like the dataset is being fully materialized in process memory instead of "
         "streamed to a memory-mapped arrow file (check for a stray keep_in_memory=True)."
     )

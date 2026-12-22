@@ -17,8 +17,8 @@ from __future__ import annotations
 import argparse
 import itertools
 import json
-import resource
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -28,6 +28,7 @@ ROOT = Path(__file__).parents[1]
 sys.path.insert(0, str(ROOT))
 from kairos.dataset import KairosPretrainingDataset, pack_multimodal_data
 from kairos.tokenizer import KairosTokenizer
+from kairos.utils import process_peak_rss_mb
 
 MODALITIES = ("text", "image_caption", "audio_caption", "video_caption", "lidar", "imu", "control")
 COLORS = {"red": (220, 30, 30), "green": (30, 200, 60), "blue": (40, 60, 220)}
@@ -296,7 +297,7 @@ def run_train(args) -> dict:
     summary["eval_loss_rows"] = pipe.eval_log_rows
     if pipe.device.startswith("cuda"):
         summary["peak_cuda_mb"] = torch.cuda.max_memory_allocated() / 2**20
-    summary["peak_rss_mb"] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
+    summary["peak_rss_mb"] = process_peak_rss_mb()
     # last.pt is removed after a clean run, so save a fresh checkpoint, perturb the weights and reload it
     path = pipe.ckpt_dir / "roundtrip.pt"
     before = {k: v.clone() for k, v in pipe.model.state_dict().items()}
@@ -444,7 +445,7 @@ def main() -> None:
     parser.add_argument("--batch-size", type=int, default=4)
     parser.add_argument("--lr", type=float, default=None, help="override train.lr of configs/pretrain.yaml")
     parser.add_argument("--seed", type=int, default=0, help="train: model init, step order and masks")
-    parser.add_argument("--run-dir", default="/tmp/readiness")
+    parser.add_argument("--run-dir", default=str(Path(tempfile.gettempdir()) / "readiness"))
     parser.add_argument("--out", default=None, help="write the train summary as JSON")
     parser.add_argument("--scale-factors", default=None, help='JSON, e.g. {"image_caption": 2}')
     args = parser.parse_args()

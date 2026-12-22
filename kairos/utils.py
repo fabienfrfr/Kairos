@@ -80,8 +80,53 @@ def real_module_breakdown(model) -> list[dict]:
     return breakdown
 
 
+def process_peak_rss_mb() -> float:
+    """Peak resident memory of this process in MiB (Linux, macOS and Windows); 0.0 if unavailable."""
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            from ctypes import wintypes
+
+            class PROCESS_MEMORY_COUNTERS(ctypes.Structure):
+                _fields_ = [
+                    ("cb", wintypes.DWORD),
+                    ("PageFaultCount", wintypes.DWORD),
+                    ("PeakWorkingSetSize", ctypes.c_size_t),
+                    ("WorkingSetSize", ctypes.c_size_t),
+                    ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
+                    ("QuotaPagedPoolUsage", ctypes.c_size_t),
+                    ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
+                    ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
+                    ("PagefileUsage", ctypes.c_size_t),
+                    ("PeakPagefileUsage", ctypes.c_size_t),
+                ]
+
+            kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            psapi = ctypes.WinDLL("psapi", use_last_error=True)
+            kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+            psapi.GetProcessMemoryInfo.argtypes = [
+                wintypes.HANDLE,
+                ctypes.POINTER(PROCESS_MEMORY_COUNTERS),
+                wintypes.DWORD,
+            ]
+            psapi.GetProcessMemoryInfo.restype = wintypes.BOOL
+            counters = PROCESS_MEMORY_COUNTERS()
+            counters.cb = ctypes.sizeof(counters)
+            if psapi.GetProcessMemoryInfo(kernel32.GetCurrentProcess(), ctypes.byref(counters), counters.cb):
+                return counters.PeakWorkingSetSize / (1024 * 1024)
+        except Exception:  # noqa: BLE001 - diagnostic only
+            return 0.0
+        return 0.0
+    try:
+        import resource
+    except ImportError:  # platforms without POSIX resource
+        return 0.0
+    ru = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    return ru / 1024 if sys.platform != "darwin" else ru / (1024 * 1024)
+
+
 def _process_rss_mb() -> float:
-    """Current process resident memory in MB; live via /proc/self/status, else peak ru_maxrss."""
+    """Current process resident memory in MB; live via /proc/self/status, else peak RSS."""
     try:
         with open("/proc/self/status") as f:
             for line in f:
@@ -89,10 +134,7 @@ def _process_rss_mb() -> float:
                     return int(line.split()[1]) / 1024  # kB -> MB
     except FileNotFoundError:
         pass
-    import resource
-
-    ru = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    return ru / 1024 if sys.platform != "darwin" else ru / (1024 * 1024)
+    return process_peak_rss_mb()
 
 
 def _tensor_bytes(x) -> int:
