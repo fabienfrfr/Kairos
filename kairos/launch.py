@@ -418,7 +418,7 @@ def parse(argv: list[str] | None) -> argparse.Namespace:
                     # a folder with this name may already exist (previous launch); changed hyperparameters fork it
                     forks = experiment_fork(cfg, base_name)
                     derived = base_name + _diff_suffix(forks)
-            except Exception:
+            except Exception:  # noqa: BLE001
                 derived = None  # unreadable config: fall back to the historic default below
         opts.name = derived or ("smoke" if opts.smoke else "real")
         print(f"run name (auto): {opts.name} — pass --name to override")

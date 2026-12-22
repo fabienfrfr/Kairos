@@ -20,8 +20,8 @@ from kairos.pipeline import (
     _bf16_hardware_available,
     _resolve_amp_dtype,
 )
-from kairos.tokenizer import Modality
 from kairos.stability import cache_is_finite
+from kairos.tokenizer import Modality
 from kairos.utils import TrainingSummary, count_parameters
 
 
