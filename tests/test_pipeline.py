@@ -1867,6 +1867,8 @@ def test_inspect_batch_exposes_raw_numeric_ids(built_pipeline):
 
 def test_inspect_batch_flags_a_degenerate_repeated_run(built_pipeline):
     real_batch = next(iter(built_pipeline.loader))
+    real_batch["mask"][0, :30] = 1  # whatever the shuffle order is, row 0 has 30 real tokens: the run is not padding
+    real_batch["mask"][0, 30:] = 0
     real_batch["input_ids"][0, 5:25] = 42  # 20 identical ids in a
 
     class _FakeLoader:

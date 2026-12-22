@@ -262,6 +262,7 @@ def run_train(args) -> dict:
     )
     seed = getattr(args, "seed", 0)
     torch.manual_seed(seed)
+    pipe.train_config.seed = seed  # build() seeds python, numpy and torch with this
     pipe.build()
     summary = {
         "seed": seed,

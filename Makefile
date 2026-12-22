@@ -82,8 +82,8 @@ fetch-datasets: ## Download keep-it-simple and keep-it-simple-multimodal to data
 train: ## Real multimodal training from the datasets branch, no push (NAME=real_01 ARGS="--set data.batch_size=32"); see docs/TRAINING.md
 	uv run $(UV_TORCH_EXTRA) kairos pretrain configs/pretrain_real.yaml --no-push --name $(or $(NAME),real_01) $(ARGS)
 
-train-gpu: ## One command on any CUDA GPU: checks the card, measures the batch size, trains (Windows: train.bat). NAME=real_01
-	uv run $(UV_TORCH_EXTRA) python scripts/train_gpu.py --name $(or $(NAME),real_01)
+train-gpu: ## One command on Linux or Windows: python train.py (checks the card, measures the batch, resumes). NAME=real_01
+	python train.py --name $(or $(NAME),real_01)
 
 train-full: ## One epoch over 100% of both datasets, no push (NAME=full_01 ARGS="--set data.batch_size=64"); read docs/TRAINING.md "Scope" first
 	uv run $(UV_TORCH_EXTRA) kairos pretrain configs/pretrain_full.yaml --no-push --name $(or $(NAME),full_01) $(ARGS)

@@ -136,6 +136,7 @@ def run(args) -> dict:
         str(Path(args.work) / "pipe"), args.lr, False, args.config,
     )  # fmt: skip
     torch.manual_seed(args.seed)
+    pipe.train_config.seed = args.seed  # build() seeds python, numpy and torch with this
     pipe.build()
     tc, trainer = pipe.train_config, pipe.hf_trainer
     for key, value in REGIME.items():

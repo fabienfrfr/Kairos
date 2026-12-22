@@ -99,3 +99,15 @@ def test_learning_curve_results_reproduce_the_numbers_quoted_in_the_paper():
             _, mean, low, high = lc.aggregate_seeds(runs, split, name)
             cells.append(f"{mean[-1]:.2f} ({low[-1]:.2f}--{high[-1]:.2f})")
         assert f"{name.capitalize()} & {cells[0]} & {cells[1]}" in tex, name
+
+
+def test_the_seed_of_a_run_sets_the_initial_weights(tmp_path):
+    import torch
+
+    def initial(name, seed):
+        lc.run(_args(tmp_path, name, seed=seed, stop_after=0))
+        return torch.load(tmp_path / name / "state.pt", map_location="cpu", weights_only=False)["model"]
+
+    a, b, c = initial("a", 0), initial("b", 0), initial("c", 1)
+    assert all(torch.equal(a[k], b[k]) for k in a)
+    assert any(not torch.equal(a[k], c[k]) for k in a)

@@ -93,23 +93,40 @@ Fused DeltaNet / causal-conv1d kernels are optional (pure-PyTorch fallback other
 * CPU only (Linux, CI): `uv sync --extra cpu --no-group cuda` installs the `+cpu` PyTorch wheel.
 * Default (`uv sync`): CUDA build of PyTorch from PyPI; the `cpu` and `rocm` extras replace it, hence `--no-group cuda`.
 
-## Train on a Windows PC with an NVIDIA GPU (one command)
+## Pretrain with one command (Linux or Windows)
 
-```bat
-train.bat
+```bash
+python train.py            # full multimodal pretraining; the only requirement is Python 3.12+
 ```
 
-`train.bat` installs `uv`, Python 3.12, the CUDA build of PyTorch that matches your driver (`--torch-backend=auto`; plain PyPI has a
-CPU-only torch on Windows) and this project, then runs `scripts/train_gpu.py`. That script checks that PyTorch has kernels for your
-card (an RTX 50 series card, compute capability 12.0, needs a CUDA 12.8 or newer build and an NVIDIA driver 570 or newer), measures a
-few batch sizes on the real data, keeps the fastest one that leaves memory to spare, and runs `kairos pretrain
-configs/pretrain_real.yaml --no-push`. Rerun the same command to resume from the last checkpoint. `train.bat -Check` measures and
-prints the command without training; `train.bat -BatchSize 8 -Name my_run` fixes the batch size and the run name.
+The first launch creates `.venv` and installs `uv`, the CUDA build of PyTorch that matches your NVIDIA driver (`--torch-backend=auto`)
+and this project. Then it checks the GPU (an RTX 50 card needs a CUDA 12.8 build and a driver 570 or newer), downloads the datasets once
+(cached, so a resume works offline), measures the batch size on the real data, and runs `kairos pretrain configs/pretrain_real.yaml`.
 
-Native Windows has no official Triton, so the script selects eager attention, turns `torch.compile` off and runs the gated DeltaNet on
-its pure-PyTorch fallback: same results, slower. Neither path has been run on a Windows machine by the authors of this change; the
-Python logic is unit-tested (`tests/test_train_gpu.py`). On Linux or WSL2 `make train` and `uv sync --extra fast-attn` give the fused
-kernels.
+**Resume.** Rerun the same command after any crash or stop: the run continues from `last.pt` at the same step, on the same batches
+(the order of an epoch depends only on the seed and the epoch) and with the same random state. The batch size of the first launch is
+kept, because the position in the epoch is counted in batches. A resumed loss matches an uninterrupted run to about 1e-4 (relative),
+not bit for bit.
+
+**Hugging Face.** `python train.py --push USER/REPO` pushes every checkpoint, the loss log and the final model. Before training, it
+checks that a push can work: `huggingface_hub`, a valid token with write access, the repo (created if needed). If nobody is logged in, it
+starts the Hugging Face login right there (or asks you to set `HF_TOKEN` when there is no terminal). Without `--push`, everything stays
+local. With a repo set, a new machine resumes from the Hub if it has no local checkpoint.
+
+**Numbers for the paper.** Every launch appends to `checkpoints/kairos-multimodal/<name>/metrics.jsonl`: the loss and learning rate of
+every step, and at every evaluation the plain cross-entropy by modality on training windows and on unseen rows, with the unigram floors.
+`python train.py --report` packs it into `report_<name>.zip` (summary, `steps.csv`, `evals.csv`, a plot, the raw log): send that file.
+
+```bash
+python train.py --smoke    # 12 steps on a tiny sample, CPU is fine: tests the whole chain in about 30 s
+python train.py --check    # GPU, login, data and batch size checked, the command printed, nothing trained
+python train.py --help     # --name, --batch-size, --max-steps, --set key=value, --force-restart, ...
+```
+
+Native Windows has no official Triton, so the launcher selects eager attention, turns `torch.compile` off and runs the gated DeltaNet on
+its pure-PyTorch fallback: same results, slower. On Linux or WSL2, `uv sync --extra fast-attn` gives the fused kernels. The CUDA path,
+Windows and the Hugging Face push have been checked only with unit tests (no GPU, no Windows machine, no Hub token were available); the
+CPU smoke test, the resume and the report were run end to end.
 
 ## Data & training
 

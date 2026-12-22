@@ -38,6 +38,7 @@ from .dataset import (
     plot_tokenized_row,
     preview_tokenized_examples,
 )
+from .metrics import MetricsLog, plain_ce_by_modality, unigram_floors
 from .modeling import KairosConfig, KairosDiffusionFM, KairosMultiCache, gate_memory_bank
 from .tokenizer import KairosTokenizer, Modality
 from .trainer import (
@@ -77,12 +78,70 @@ class DataConfig:
     stride: int = 3
     batch_size: int = 8
     shuffle: bool = True
+    seed: int = 0  # shuffle seed: the order of an epoch is a pure function of (seed, epoch), which a resume relies on
     drop_last: bool = True
     pack: bool = False  # concatenate examples before windowing (see KairosPretrainingDataset)
     # None: min(4, os.cpu_count()-1) if batch_size > 1 else 0; override (e.g. 0) if memory-tight.
     num_workers: int | None = None
     # per-modality-key encode_* scale_factor override; unset keys use tokenizer defaults
     modality_scale_factors: dict | None = None
+
+
+class _SeededSampler(torch.utils.data.Sampler):
+    """Single-process shuffling whose order is a pure function of (seed, epoch), so a resumed run sees the same batches."""
+
+    def __init__(self, size: int, seed: int = 0, shuffle: bool = True):
+        self.size, self.seed, self.shuffle, self.epoch = size, seed, shuffle, 0
+
+    def set_epoch(self, epoch: int) -> None:
+        self.epoch = epoch
+
+    def __iter__(self):
+        if not self.shuffle:
+            return iter(range(self.size))
+        generator = torch.Generator()
+        generator.manual_seed(self.seed * 1_000_003 + self.epoch)
+        return iter(torch.randperm(self.size, generator=generator).tolist())
+
+    def __len__(self) -> int:
+        return self.size
+
+
+def _seed_everything(seed: int) -> None:
+    """Seeds python, numpy and torch: the data building and the initialization used the unseeded global generators."""
+    import numpy as np
+
+    random.seed(seed)
+    np.random.seed(seed % 2**32)
+    torch.manual_seed(seed)  # also seeds every CUDA device
+
+
+def _numpy_state(state: tuple) -> tuple:
+    """numpy's generator state with the key array as a list, so torch.load(weights_only=True) accepts it."""
+    return (state[0], state[1].tolist(), *state[2:])
+
+
+def _rng_state() -> dict:
+    """Every random generator a training step draws from (masks, dropout, noise)."""
+    import numpy as np
+
+    return {
+        "torch": torch.get_rng_state(),
+        "cuda": torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None,
+        "python": random.getstate(),
+        "numpy": _numpy_state(np.random.get_state()),
+    }
+
+
+def _set_rng_state(state: dict) -> None:
+    import numpy as np
+
+    torch.set_rng_state(state["torch"])
+    if state.get("cuda") is not None and torch.cuda.is_available():
+        torch.cuda.set_rng_state_all(state["cuda"])
+    random.setstate(state["python"])
+    name, keys, *rest = state["numpy"]
+    np.random.set_state((name, np.array(keys, dtype=np.uint32), *rest))
 
 
 @dataclass
@@ -105,6 +164,16 @@ class TrainConfig:
     eval_every: int = 0  # explicit step-based cadence; 0 = derive from eval_every_epochs instead
     eval_every_epochs: float | None = 0.5  # cadence in epochs; ignored if eval_every > 0
     eval_at_start: bool = True  # also evaluate once before the first training step
+    seed: int = (
+        0  # seeds python, numpy and torch when the pipeline is built (same data and initial weights at every launch)
+    )
+    max_steps: int | None = (
+        None  # stop after this many optimizer steps; the run stays resumable (smoke tests, time boxes)
+    )
+    plain_ce_batches: int = (
+        0  # >0: each eval point also logs the plain CE by modality on this many training and unseen batches
+    )
+    floor_windows: int = 2000  # windows used to fit and score the unigram floors logged at the start of a fresh run
     eval_batches: int = 2  # eval batches per evaluation, capped; keep small
     grad_clip: float = 1.0
     mask_eps: float = 1e-3  # floor of masked-diffusion rate p; CE/p variance grows as this shrinks
@@ -287,6 +356,9 @@ class KairosMultimodalPipeline:
         self.dataset: KairosPretrainingDataset | None = None
         self.loader: DataLoader | None = None
         self.eval_loader: DataLoader | None = None
+        self.eval_dataset = None
+        self.metrics = MetricsLog(None)  # replaced by a file log in train(); see kairos/metrics.py
+        self._probe_loader_cache: DataLoader | None = None
         self.optimizer: torch.optim.Optimizer | None = None
         self.scheduler: torch.optim.lr_scheduler.LRScheduler | None = None
         self.hf_trainer: KairosDiffusionTrainer | None = None
@@ -316,6 +388,12 @@ class KairosMultimodalPipeline:
         self.nan_log: list[dict] = []
         self._last_nonfinite_batch: dict | None = None
         self.curriculum_bounds: tuple[int, int] | None = None  # (mae_steps, transition_steps), set below
+        self._cursor: tuple[int, float] = (
+            0,
+            0.0,
+        )  # (batches consumed, summed loss) of the running epoch, saved with each checkpoint
+        self._resume: dict | None = None  # position and RNG of the checkpoint a run resumes from
+        self._tokens_seen = 0  # tokens of the optimizer steps taken in this process, for the metrics log
 
         # background disk writes for the frequent resumable checkpoint; see _save()/_flush_checkpoint_writes()
         self._ckpt_executor = ThreadPoolExecutor(max_workers=1)
@@ -396,6 +474,9 @@ class KairosMultimodalPipeline:
     def build(self) -> KairosMultimodalPipeline:
         """Wires up dataset, model, optimizer, scheduler, and (if resuming later) the checkpoint."""
         dc, tc = self.data_config, self.train_config
+        _seed_everything(
+            tc.seed
+        )  # the dataset, the initial weights and the masks are the same at every launch of a run
 
         self.distributed = init_distributed()
         if torch.cuda.is_available():
@@ -415,16 +496,17 @@ class KairosMultimodalPipeline:
 
         self.dataset = self._build_dataset()
         num_workers = self._num_workers
-        train_sampler = None
         if self.distributed:
             train_sampler = DistributedSampler(
-                self.dataset, num_replicas=self.world_size, rank=self.rank, shuffle=dc.shuffle
+                self.dataset, num_replicas=self.world_size, rank=self.rank, shuffle=dc.shuffle, seed=dc.seed
             )
+        else:
+            train_sampler = _SeededSampler(len(self.dataset), dc.seed, dc.shuffle)
         self._train_sampler = train_sampler
         self.loader = DataLoader(
             self.dataset,
             batch_size=dc.batch_size,
-            shuffle=False if self.distributed else dc.shuffle,
+            shuffle=False,
             sampler=train_sampler,
             drop_last=dc.drop_last,
             num_workers=num_workers,
@@ -435,6 +517,7 @@ class KairosMultimodalPipeline:
 
         if self.eval_data_config is not None:
             eval_dataset = self._build_dataset(self.eval_data_config)
+            self.eval_dataset = eval_dataset
             eval_sampler = None
             if self.distributed:
                 eval_sampler = DistributedSampler(
@@ -831,7 +914,52 @@ class KairosMultimodalPipeline:
         row = {"step": step, "loss": eval_loss, "batches": local_count}
         self.eval_log_rows.append(row)
         self.writer.add_scalar("eval/loss", eval_loss, step)
+        self._log_eval_metrics(step, row)
         return row
+
+    def _probe_loader(self) -> DataLoader:
+        """A fixed random subset of the training windows, in its own loader so it never disturbs the training iterator."""
+        if self._probe_loader_cache is None:
+            n = min(len(self.dataset), self.train_config.plain_ce_batches * self.data_config.batch_size)
+            order = torch.randperm(len(self.dataset), generator=torch.Generator().manual_seed(0))[:n].tolist()
+            self._probe_loader_cache = DataLoader(
+                torch.utils.data.Subset(self.dataset, order), batch_size=self.data_config.batch_size, shuffle=False
+            )
+        return self._probe_loader_cache
+
+    def _log_eval_metrics(self, step: int, row: dict) -> None:
+        record = {"step": step, "eval_loss": row["loss"], "eval_batches": row["batches"]}
+        n = self.train_config.plain_ce_batches
+        if n > 0:
+            record["plain_ce"] = {
+                "train": plain_ce_by_modality(self, self._probe_loader(), n),
+                "heldout": plain_ce_by_modality(self, self.eval_loader, n),
+            }
+        if torch.cuda.is_available():
+            record["gpu_peak_mb"] = torch.cuda.max_memory_allocated() / 2**20
+        self.metrics.event("eval", **record)
+
+    def _log_start(self, start_epoch: int, resumed: bool, total_steps: int) -> None:
+        """First record of every launch: where it starts, what it trains on, and (fresh runs) the unigram floors."""
+        tc = self.train_config
+        record = {
+            "resumed": resumed,
+            "step": self.global_step,
+            "epoch": start_epoch,
+            "total_steps": total_steps,
+            "steps_per_epoch": len(self.loader),
+            "windows": len(self.dataset),
+            "eval_windows": len(self.eval_dataset) if self.eval_dataset is not None else 0,
+            "batch_size": self.data_config.batch_size,
+            "max_len": self.data_config.max_len,
+            "parameters": sum(p.numel() for p in self.model.parameters()),
+            "train_config": asdict(tc),
+        }
+        if not resumed and tc.plain_ce_batches > 0 and self.eval_dataset is not None:
+            record["unigram_floors"] = unigram_floors(
+                self.dataset, self.eval_dataset, len(self.tokenizer), tc.floor_windows
+            )
+        self.metrics.event("start", **record)
 
     # ---------------------------------------------------------- overfit test
     def _optimizer_step(self, loss: torch.Tensor, optimizer: torch.optim.Optimizer, scheduler) -> None:
@@ -1093,7 +1221,7 @@ class KairosMultimodalPipeline:
                 elif tc.hub_repo_id:
                     ckpt = self._try_resume_from_hub(tc.hub_repo_id)
                     if ckpt is not None:
-                        start_epoch = ckpt.get("epoch", 1)
+                        start_epoch = self._adopt_resume(ckpt)
 
         total_steps = tc.epochs * len(self.loader)
         mae_steps = tc.mae_epochs * len(self.loader)
@@ -1111,15 +1239,39 @@ class KairosMultimodalPipeline:
         prev_cache = None
         use_memory_gate = getattr(self.model_config, "use_memory_gate", False)
 
-        if tc.eval_at_start and self.eval_loader is not None:
+        if self.is_main_process:
+            self.metrics = MetricsLog(self.ckpt_dir.parent / "metrics.jsonl")
+            self._log_start(start_epoch, resumed=start_epoch > 1 or self.global_step > 0, total_steps=total_steps)
+        started = time.time()
+        stopped = finished = False
+        loss_val = float("nan")
+
+        if tc.eval_at_start and self.eval_loader is not None and self.global_step == 0:
             self.evaluate(step=self.global_step)
 
         try:
             for epoch in range(start_epoch, tc.epochs + 1):
                 if self._train_sampler is not None:
                     self._train_sampler.set_epoch(epoch)  # reshuffle per epoch identically on all ranks
-                epoch_loss = 0.0
-                for batch in self.loader:
+                epoch_loss, skip = 0.0, 0
+                resume, self._resume = (self._resume, None) if epoch == start_epoch else (None, self._resume)
+                at_epoch_start = resume is not None and resume["epoch_batch"] == 0
+                if at_epoch_start and resume.get("rng") is not None:
+                    _set_rng_state(resume["rng"])  # saved before the epoch's iterator drew its seed: restore first
+                batches = iter(self.loader)
+                if resume is not None and not at_epoch_start:
+                    # same epoch order (seeded), batches already trained on skipped, random state as it was at the save
+                    skip, epoch_loss = resume["epoch_batch"], resume["epoch_loss"]
+                    batches = itertools.islice(batches, skip, None)
+                    if resume.get("rng") is not None:
+                        _set_rng_state(resume["rng"])
+                batches_done = skip
+                for batch in batches:
+                    if tc.max_steps and self.global_step >= tc.max_steps:  # a relaunch with the same limit adds nothing
+                        stopped = True
+                        break
+                    batches_done += 1
+                    self._cursor = (batches_done, epoch_loss)
                     batch = {k: v.to(self.device, non_blocking=True) for k, v in batch.items()}
 
                     cache_params = None
@@ -1184,6 +1336,7 @@ class KairosMultimodalPipeline:
                     self._optimizer_step(loss, self.optimizer, self.scheduler)
 
                     epoch_loss += loss_val
+                    self._cursor = (batches_done, epoch_loss)
                     self.global_step += 1
 
                     if self.is_main_process:
@@ -1192,6 +1345,15 @@ class KairosMultimodalPipeline:
                         self.writer.add_scalar("train/mask_p_max", self.hf_trainer.mask_p_max, self.global_step)
                         self.writer.add_scalar("train/mask_reweight", self.hf_trainer.mask_reweight, self.global_step)
                         self.log_rows.append({"step": self.global_step, "epoch": epoch, "loss": loss_val})
+                        self._tokens_seen += batch["input_ids"].numel()
+                        self.metrics.step(
+                            self.global_step,
+                            epoch,
+                            loss_val,
+                            self.scheduler.get_last_lr()[0],
+                            self._tokens_seen,
+                            mask_p_max=self.hf_trainer.mask_p_max,
+                        )
 
                         if progress_callback is not None:
                             progress_callback(self.global_step, total_steps, loss_val)
@@ -1214,9 +1376,19 @@ class KairosMultimodalPipeline:
                                 self._flush_checkpoint_writes()  # last_ckpt may still be in-flight (async save)
                                 self._push_checkpoint_to_hub(step_ckpt)
                                 self._push_checkpoint_to_hub(last_ckpt)
+                                self._push_metrics_to_hub()
 
+                    if tc.max_steps and self.global_step >= tc.max_steps:
+                        stopped = True
+                        break
+
+                if stopped:
+                    break
                 if self.is_main_process:
-                    self._save(last_ckpt, loss_val, epoch)  # always resumable at epoch boundaries
+                    self._cursor = (0, 0.0)
+                    self._save(
+                        last_ckpt, loss_val, epoch + 1
+                    )  # resumable at epoch boundaries: restarts at the next epoch
 
                     avg_loss = epoch_loss / max(1, len(self.loader))
                     self.writer.add_scalar("train/epoch_avg_loss", avg_loss, epoch)
@@ -1226,14 +1398,30 @@ class KairosMultimodalPipeline:
                         if tc.hub_repo_id and tc.hub_push_every_ckpt:
                             self._push_checkpoint_to_hub(self.ckpt_dir / "best.pt")
 
-            if self.is_main_process:
+            if stopped:
+                if self.is_main_process:
+                    self._save(
+                        last_ckpt, loss_val, epoch
+                    )  # cursor = the batch just trained on: resume continues from there
+                    print(f"stopped at max_steps={tc.max_steps}; rerun the same command to continue")
+            elif self.is_main_process:
                 self._flush_checkpoint_writes()  # last_ckpt's last async write must land before unlink
                 last_ckpt.unlink(missing_ok=True)  # finished cleanly: nothing to resume
+            finished = not stopped
             # final eval on the converged weights (skip if the last step already evaluated)
             if eval_every_steps > 0 and self.global_step % eval_every_steps != 0:
                 self.evaluate()  # all ranks join the all_reduce inside
         finally:
             self._flush_checkpoint_writes()
+            self.metrics.event(
+                "end",
+                step=self.global_step,
+                completed=finished,
+                seconds=time.time() - started,
+                skipped_nonfinite=skipped_nonfinite,
+                best_loss=self.best_loss if math.isfinite(self.best_loss) else None,
+            )
+            self.metrics.close()
             self.skipped_nonfinite_steps = skipped_nonfinite
             if self.writer is not None:
                 self.writer.flush()
@@ -1447,6 +1635,10 @@ class KairosMultimodalPipeline:
             "loss": loss_val,
             "config": self.model_config.to_dict(),
             "train_config": asdict(self.train_config),
+            "epoch_batch": self._cursor[0],  # batches of `epoch` already trained on
+            "epoch_loss": self._cursor[1],
+            "tokens_seen": self._tokens_seen,
+            "rng": _rng_state(),
         }
         self._pending_ckpt_futures.append(self._ckpt_executor.submit(torch.save, payload, path))
         if wait:
@@ -1464,11 +1656,21 @@ class KairosMultimodalPipeline:
         self.global_step = ckpt.get("step", self.global_step)
         return ckpt
 
+    def _adopt_resume(self, ckpt: dict) -> int:
+        """Remembers where a checkpoint stopped (batch in the epoch, random state) and returns the epoch to start at."""
+        self._tokens_seen = int(ckpt.get("tokens_seen", 0))
+        self._resume = {
+            "epoch_batch": int(ckpt.get("epoch_batch", 0)),
+            "epoch_loss": float(ckpt.get("epoch_loss", 0.0)),
+            "rng": ckpt.get("rng"),
+        }
+        return ckpt.get("epoch", 1)
+
     def _safe_resume(self, path: Path) -> int:
         # an incompatible checkpoint (different model_config) starts fresh
         try:
             ckpt = self.load_checkpoint(str(path))
-            return ckpt.get("epoch", 1)
+            return self._adopt_resume(ckpt)
         except RuntimeError as e:
             warnings.warn(f"{path} is incompatible with the current model_config, starting fresh: {e}", stacklevel=2)
             return 1
@@ -1494,6 +1696,21 @@ class KairosMultimodalPipeline:
             self.model.train()
         sequences = out.sequences if hasattr(out, "sequences") else out
         return sequences[0].tolist()
+
+    def _push_metrics_to_hub(self):
+        """Uploads metrics.jsonl next to the checkpoints, so the loss values are on the Hub too (best effort)."""
+        path = self.ckpt_dir.parent / "metrics.jsonl"
+        if not path.exists():
+            return
+        from huggingface_hub import HfApi
+
+        prefix = f"{self.train_config.hub_subfolder}/" if self.train_config.hub_subfolder else ""
+        try:
+            HfApi().upload_file(
+                path_or_fileobj=str(path), path_in_repo=f"{prefix}metrics.jsonl", repo_id=self.train_config.hub_repo_id
+            )
+        except Exception as e:  # noqa: BLE001 - a failed upload of the log must not stop the training
+            print(f"could not upload metrics.jsonl: {e}")
 
     def _push_checkpoint_to_hub(self, path: Path):
         from huggingface_hub import HfApi

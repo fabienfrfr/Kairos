@@ -127,9 +127,13 @@ The plans of the short start, the 400-step curves and the memorization scaling a
 
 One row alone: `python scripts/memorization_isolation.py run` (3 seeds; alone they memorize, sharing a window they do so more slowly; one arm with 4x the passes).
 
-## Training on a Windows PC with an NVIDIA card
+## Pretraining with one command
 
-`train.bat` (or `python scripts/train_gpu.py` where PyTorch is already installed) is the one-command path described in the README: it
-checks the card, measures the batch size, and runs `kairos pretrain configs/pretrain_real.yaml --no-push`. Without Triton it sets
-`KAIROS_ATTN_BACKEND=eager` and `train.compile_model=false`. The learning rate of that configuration (8e-3) was tuned on a 30-step CPU
-start at batch 4; a larger batch may want another rate, which `--set train.lr=...` changes.
+`python train.py` (README, "Pretrain with one command") is the entry point for Linux and Windows. It calls `kairos pretrain
+configs/pretrain_real.yaml` with the batch size it measured, and adds `train.plain_ce_batches=4` so that every evaluation logs the plain
+cross-entropy by modality. Without Triton it sets `KAIROS_ATTN_BACKEND=eager` and `train.compile_model=false`. The learning rate of that
+configuration (8e-3) was tuned on a 30-step CPU start at batch 4; another batch size may want another rate (`--set train.lr=...`).
+
+Resume is exact up to float noise: `last.pt` stores the epoch, the number of batches already trained on in it, the random states, and the
+token counter; the epoch order is seeded (`data.seed`) and the pipeline is seeded when it is built (`train.seed`), so a new launch rebuilds
+the same dataset and the same initial weights. `train.max_steps` stops a run after that many steps and leaves it resumable.
