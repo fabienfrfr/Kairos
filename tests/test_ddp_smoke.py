@@ -6,11 +6,20 @@ import sys
 from pathlib import Path
 
 import pytest
+import torch
 
-pytestmark = pytest.mark.skipif(
-    os.environ.get("KAIROS_DDP_SMOKE") != "1",
-    reason="set KAIROS_DDP_SMOKE=1 to run the 2-process torchrun smoke test",
-)
+pytestmark = [
+    pytest.mark.skipif(
+        os.environ.get("KAIROS_DDP_SMOKE") != "1",
+        reason="set KAIROS_DDP_SMOKE=1 to run the 2-process torchrun smoke test",
+    ),
+    pytest.mark.skipif(
+        torch.cuda.device_count() == 1,
+        # one shared GPU between two ranks makes gloo/CUDA segfault on this Windows build (no NCCL);
+        # multi-GPU Linux/WSL and GPU-less CI runners exercise the same code properly
+        reason="needs ≥2 CUDA devices (or none) to run two real DDP processes",
+    ),
+]
 
 
 def _run_torchrun(tmp_path, script, *args):
@@ -33,6 +42,21 @@ def test_ddp_two_process_smoke(tmp_path):
     assert result.returncode == 0, result.stdout + result.stderr
     assert "RESULT rank=0 ok steps=10" in result.stdout
     assert "RESULT rank=1 ok steps=10" in result.stdout
+
+
+def test_ddp_one_rank_nan_keeps_every_rank_in_sync(tmp_path):
+    """A NaN on a single rank must make every rank skip the step, never corrupt one side."""
+    main_script = Path(__file__).parent / "ddp_nan_main.py"
+    result = _run_torchrun(tmp_path, main_script, str(tmp_path / "ddp_nan_run"))
+    assert result.returncode == 0, result.stdout + result.stderr
+    stdout = result.stdout
+    # rank 1 got non-finite grads and refused to step; rank 0 alone would have stepped
+    assert "RESULT rank=0 local_step=True consensus_step=False" in stdout
+    assert "RESULT rank=1 local_step=False consensus_step=False" in stdout
+    # the MIN all_reduce gave both ranks the same verdict, and nothing ever stepped
+    assert stdout.count("consensus_step=False") == 2
+    # so the model weights are still identical on every rank
+    assert stdout.count("fingerprint_synced=True") == 2
 
 
 def test_launch_ddp_spawns_torchrun_job(tmp_path):
