@@ -33,10 +33,23 @@ def _load_raw_config(path: Path) -> dict:
 
 def _apply_overrides(cfg: dict, overrides: list[str]) -> dict:
     """Applies `section.key=value` overrides (e.g. `train.lr=1e-4`) onto a loaded config dict."""
+    stages = ("mae_epochs", "transition_epochs", "diffusion_epochs")
+    raw_total = sum(int((cfg.get("train") or {}).get(k, 0) or 0) for k in stages)
+    explicit = {raw.partition("=")[0] for raw in overrides}
     for raw in overrides:
         path, _, value = raw.partition("=")
         section, _, key = path.partition(".")
         cfg.setdefault(section, {})[key] = json.loads(value) if _looks_like_json(value) else value
+    # collapsing the curriculum to diffusion alone keeps the config's total epochs (4 in pretrain_real.yaml),
+    # so both curricula see the same steps and eval points; an explicit diffusion_epochs/epochs override still wins.
+    train = cfg.get("train") or {}
+    if (
+        raw_total > 0
+        and train.get("mae_epochs") == 0
+        and train.get("transition_epochs") == 0
+        and not ({"train.diffusion_epochs", "train.epochs"} & explicit)
+    ):
+        train["diffusion_epochs"] = raw_total
     return cfg
 
 

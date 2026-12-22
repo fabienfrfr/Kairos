@@ -55,6 +55,30 @@ def test_apply_overrides_keeps_plain_strings_as_strings():
     assert result["train"]["run_dir"] == "/tmp/my_run"
 
 
+def test_diffusion_only_keeps_the_curriculum_total_epochs():
+    import copy
+
+    from kairos.pipeline import TrainConfig
+
+    base = {"train": {"mae_epochs": 1, "transition_epochs": 1, "diffusion_epochs": 2}}
+
+    result = _apply_overrides(copy.deepcopy(base), ["train.mae_epochs=0", "train.transition_epochs=0"])
+    assert result["train"]["diffusion_epochs"] == 4
+    assert TrainConfig(**result["train"]).epochs == 4
+
+    # explicit length or the deprecated `epochs` shortcut still wins
+    explicit = _apply_overrides(
+        copy.deepcopy(base), ["train.mae_epochs=0", "train.transition_epochs=0", "train.diffusion_epochs=1"]
+    )
+    assert explicit["train"]["diffusion_epochs"] == 1
+    shortcut = _apply_overrides(copy.deepcopy(base), ["train.epochs=2"])
+    assert TrainConfig(**shortcut["train"]).epochs == 2
+
+    # a config that is already diffusion-only keeps its own length
+    full = {"train": {"mae_epochs": 0, "transition_epochs": 0, "diffusion_epochs": 1}}
+    assert _apply_overrides(full, [])["train"]["diffusion_epochs"] == 1
+
+
 def test_moe_bias_check_rejects_unknown_regime():
     from typer.testing import CliRunner
 

@@ -68,20 +68,22 @@ Any combination below is valid as long as `mae_epochs + transition_epochs + diff
 
 | Mode | Exact settings | What the schedule does |
 |---|---|---|
-| **Diffusion from start** (pure masked diffusion, no curriculum) | `--set train.mae_epochs=0 --set train.transition_epochs=0 --set train.diffusion_epochs=N` — or the deprecated shortcut `--set train.epochs=N`, which rewrites the three keys to `(0, 0, N)` | From step 0, flat at the targets (`mask_p_max`, `mask_reweight`). This is what `configs/pretrain_full.yaml` runs ("1 epoch, no curriculum"). |
+| **Diffusion from start** (pure masked diffusion, no curriculum) | `--set train.mae_epochs=0 --set train.transition_epochs=0` (keeps the config's total epochs: **4** on `pretrain_real.yaml`, comparable with the full curriculum) — add `--set train.diffusion_epochs=N` or the deprecated shortcut `--set train.epochs=N` to set another length | From step 0, flat at the targets (`mask_p_max`, `mask_reweight`). This is what `configs/pretrain_full.yaml` runs ("1 epoch, no curriculum"). |
 | **MAE only** (fixed-rate corruption, never reaches diffusion) | `--set train.mae_epochs=N --set train.transition_epochs=0 --set train.diffusion_epochs=0` | The whole run stays at `(mask_mae_p_max, mask_reweight=False)` — cheap and stable by design. |
 | **MAE → diffusion, no ramp** (hard switch after the MAE phase) | `--set train.mae_epochs=N --set train.transition_epochs=0 --set train.diffusion_epochs=M` | `transition_steps = 0` makes the schedule jump straight from the MAE values to the targets at step `mae_steps`; covered by `test_train_zero_transition_epochs_jumps_straight_from_mae_to_diffusion`. |
 | **Transition → diffusion** (ramp without an MAE phase) | `--set train.mae_epochs=0 --set train.transition_epochs=N --set train.diffusion_epochs=M` | No flat MAE phase; the ramp still starts from `mask_mae_p_max` and climbs to the targets over N epochs. |
 | **MAE → transition only** (no diffusion stage) | `--set train.mae_epochs=N --set train.transition_epochs=M --set train.diffusion_epochs=0` | Ends on the target values right after the ramp; useful for short pilots of one regime change. |
 | **Full curriculum** (default of `configs/pretrain_real.yaml`) | `mae_epochs: 1, transition_epochs: 1, diffusion_epochs: 2` | MAE at `(0.3, off)` → linear ramp → flat diffusion at `(1.0, on)`. |
 
-Example — one epoch of pure diffusion over the same data as `make train`, with a custom lr:
+Example — comparable 4-epoch pure diffusion over the same data as `make train` (default length, same steps and eval points
+as the curriculum), with a custom lr:
 
 ```bash
 python train.py --name diff_from_start \
-  --set train.mae_epochs=0 --set train.transition_epochs=0 \
-  --set train.diffusion_epochs=1 --set train.lr=0.004
+  --set train.mae_epochs=0 --set train.transition_epochs=0 --set train.lr=0.004
 ```
+
+To shorten or lengthen it explicitly, add `--set train.diffusion_epochs=N` (e.g. `=1` for a 1-epoch probe).
 
 `make train NAME=... ARGS="--set ..."` is a thin wrapper that runs the same `kairos pretrain` command; the two forms are equivalent,
 so every `--set` below works identically from `python train.py`.
