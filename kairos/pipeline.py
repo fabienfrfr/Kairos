@@ -169,7 +169,7 @@ class TrainConfig:
     transition_epochs: int = 1  # stage 2: linear ramp from the MAE values to the diffusion targets
     diffusion_epochs: int = 1  # stage 3: full masked-diffusion at mask_p_max/mask_reweight
     save_every: int = 200
-    last_ckpt_every: int = 20  # how often last.pt (resume point)
+    last_ckpt_every: int = 20  # deprecated: last.pt is now rewritten at every step; kept for config compatibility
     eval_every: int = 0  # explicit step-based cadence; 0 = derive from eval_every_epochs instead
     eval_every_epochs: float | None = 0.5  # cadence in epochs; ignored if eval_every > 0
     eval_at_start: bool = True  # also evaluate once before the first training step
@@ -1398,8 +1398,8 @@ class KairosMultimodalPipeline:
                             )
 
                     if self.is_main_process:
-                        if self.global_step % tc.last_ckpt_every == 0:
-                            self._save(last_ckpt, loss_val, epoch, wait=False)  # overwritten, resumable
+                        # always the latest state, written at every step (async on a single worker, serialized): any crash is resumable
+                        self._save(last_ckpt, loss_val, epoch, wait=False)  # overwritten
                         if self.global_step % tc.save_every == 0:
                             step_ckpt = self.ckpt_dir / f"step_{self.global_step:06d}.pt"
                             self._save(step_ckpt, loss_val, epoch)
