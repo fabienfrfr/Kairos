@@ -22,12 +22,14 @@ checkpoints/<model-family>/<run>/
   tensorboard/               event files
 ```
 
-One folder per run name (`--name real_full` → `checkpoints/kairos-multimodal/real_full/`).
+One folder per run name (`--name pilot-diffusion` → `checkpoints/kairos-multimodal/pilot-diffusion/`). Without `--name`, the
+name is derived from the arguments: `<scope>-<stages>` — `pilot` below 10 % of the text, `full` otherwise, then the active
+curriculum stages (see `docs/TRAINING.md` on branch `dev`).
 
 ## Current contents
 
-- `real_01`: classic curriculum run (MAE → transition → diffusion). No `last.pt` was kept, so it cannot be resumed —
-  use `checkpoints/best.pt` as a starting point instead.
+- `pilot-mae-transition-diffusion` (renamed from `real_01`): the classic curriculum pilot on 1 % of the text (MAE → transition → diffusion).
+  No `last.pt` was kept, so it cannot be resumed — use `checkpoints/best.pt` as a starting point instead.
 
 ## Using these weights on another machine
 
