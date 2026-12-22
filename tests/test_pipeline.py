@@ -21,6 +21,7 @@ from kairos.pipeline import (
     _resolve_amp_dtype,
 )
 from kairos.tokenizer import Modality
+from kairos.stability import cache_is_finite
 from kairos.utils import TrainingSummary, count_parameters
 
 
@@ -1776,7 +1777,7 @@ def test_nan_batch_resets_memory_gate_cache_instead_of_propagating(tmp_path, tex
     assert pipe.skipped_nonfinite_steps == 1
     assert all(math.isfinite(row["loss"]) for row in logs)
     assert pipe.nan_log[0]["cache_nonfinite"] is True
-    assert len(caches_created) >= 2 and not pipe._cache_nonfinite(caches_created[1])
+    assert len(caches_created) >= 2 and cache_is_finite(caches_created[1])
 
 
 def test_memory_gate_does_not_amplify_recurrent_state():
