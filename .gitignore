@@ -1,5 +1,5 @@
 .datasets-branch/
-data/
+/data/
 
 uv.lock
 project_structure.json
