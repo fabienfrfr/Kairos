@@ -2133,7 +2133,7 @@ def test_progress_callback_still_called_on_nonfinite_loss(built_pipeline, monkey
     assert len(seen_steps) == len(built_pipeline.loader) * built_pipeline.train_config.epochs
 
 
-def test_last_ckpt_not_written_every_step(built_pipeline, monkeypatch):
+def test_last_ckpt_written_every_step(built_pipeline, monkeypatch):
     save_calls = []
     real_save = built_pipeline._save
 
@@ -2142,12 +2142,11 @@ def test_last_ckpt_not_written_every_step(built_pipeline, monkeypatch):
         return real_save(path, loss_val, epoch, wait=wait)
 
     monkeypatch.setattr(built_pipeline, "_save", _tracking_save)
-    built_pipeline.train_config.last_ckpt_every = 1000  # higher than total steps in
     built_pipeline.train(resume=False)
 
-    # last.pt is only written at epoch boundaries, not every step
+    # last.pt is rewritten after every step: any crash mid-run is resumable from the latest state
     last_pt_saves = save_calls.count("last.pt")
-    assert last_pt_saves <= built_pipeline.train_config.epochs
+    assert last_pt_saves >= len(built_pipeline.log_rows)
 
 
 @pytest.mark.slow

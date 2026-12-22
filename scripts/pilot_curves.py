@@ -199,6 +199,7 @@ def plot(result: dict, out_dir: str) -> list[str]:
     nrow = math.ceil(len(mods) / ncol) if mods else 1
     fig, axes = plt.subplots(nrow, ncol, figsize=(3.4 * ncol, 2.9 * nrow), sharex=True)
     flat = axes.ravel().tolist() if hasattr(axes, "ravel") else [axes]  # single- and multi-row layouts alike
+    all_ce: list[float] = []  # one common Y scale across panels, so modalities stay visually comparable
     for j, mod in enumerate(mods):
         ax = flat[j]
         ax.set_title(mod.lower(), fontsize=9)
@@ -209,8 +210,14 @@ def plot(result: dict, out_dir: str) -> list[str]:
                 for p in result["runs"][name]["eval"]
                 if isinstance(ce_modality(result["runs"][name], p, mod), (int, float))
             ]
+            all_ce.extend(v for _, v in pairs)
             ax.plot([s for s, _ in pairs], [v for _, v in pairs], "o-", color=colors[i], linewidth=1.0, markersize=2.5, label=name)
         ax.legend(fontsize=6, frameon=False, loc="upper right")
+    if all_ce:
+        lo, hi = min(all_ce), max(all_ce)
+        pad = max(0.25, (hi - lo) * 0.1)
+        for ax in flat[: len(mods)]:
+            ax.set_ylim(lo - pad, hi + pad)
     for k, ax in enumerate(flat):
         if k >= len(mods):
             ax.set_visible(False)

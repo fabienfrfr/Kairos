@@ -37,7 +37,7 @@ the config to use another `owner/repo@branch`). To train from the Hub or from lo
 | Weights of a finished run | `checkpoints/kairos-multimodal/<name>/checkpoints/best.pt` |
 
 `ARGS` accepts any `kairos pretrain` option; `--set section.key=value` overrides a config value (JSON values accepted). Outputs go to
-`checkpoints/kairos-multimodal/<name>/` (`checkpoints/last.pt`, rewritten at every training step — always the latest state, so any crash is resumable from step 1 onward; removed after a clean finish; `checkpoints/best.pt` kept by the evaluations; `step_*.pt` periodic checkpoints on the `save_every` modulo; `tensorboard/`; `training_config.json`).
+`checkpoints/kairos-multimodal/<name>/` (`checkpoints/last.pt`, rewritten at every training step — always the latest state, so any crash is resumable from step 1 onward; removed after a clean finish; `checkpoints/best.pt` on best held-out plain CE, comparable across curriculum stages; `step_*.pt` periodic checkpoints on the `save_every` modulo; `tensorboard/`; `training_config.json`).
 
 When `--name` is omitted, the run name is derived from the arguments: `<scope>-<stages>` — `pilot` when `hf_data.text_pct` < 10 %
 (a scale test), `full` otherwise, followed by the active curriculum stages (`full-diffusion`, `pilot-mae-transition-diffusion`, …).
@@ -57,7 +57,7 @@ keys differ, `-x<n>` counts them. `--name` always overrides all of this.
 | `train.lr` | 8e-3 | best of 3e-3 / 8e-3 on the real-data start; 3e-4 (the old default) was the slowest on synthetic rows |
 | `train.warmup_frac` | 0.05 | precaution for a high rate; not tested at this scale |
 | `mae_epochs`, `transition_epochs`, `diffusion_epochs` | 1, 1, 2 | the curriculum; an epoch is one pass over the windows |
-| `eval_every`, `save_every` | 100, 400 steps | evaluation, periodic `step_*.pt`; `last.pt` is written at every step, `best.pt` at the end of each improved epoch |
+| `eval_every`, `save_every` | 100, 400 steps | evaluation, periodic `step_*.pt`; `last.pt` is written at every step; `best.pt` is rewritten whenever held-out plain CE improves (stage-independent — curriculum-safe); falls back to raw epoch-average loss only if no evaluation ever produced a plain CE |
 | `hub_repo_id` | null | no push; set it (and drop `--no-push`) to publish |
 
 ## Training modes: every curriculum variant

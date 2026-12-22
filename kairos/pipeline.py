@@ -393,6 +393,9 @@ class KairosMultimodalPipeline:
         self.eval_log_rows: list[dict] = []
         self.best_loss: float = float("inf")
         self.best_eval_loss: float = float("inf")
+        # stage-independent best-criterion: plain CE (linear path, no reweight), comparable across curriculum stages
+        self.best_plain_ce: float = float("inf")
+        self._current_epoch: int = 1
         self.global_step: int = 0
         self.stability = NonFinitePolicy(train_config.max_consecutive_nan)
         self.curriculum_bounds: tuple[int, int] | None = None  # (mae_steps, transition_steps), set below
@@ -945,6 +948,18 @@ class KairosMultimodalPipeline:
                 "train": plain_ce_by_modality(self, self._probe_loader(), n),
                 "heldout": plain_ce_by_modality(self, self.eval_loader, n),
             }
+            # best.pt picks the lowest plain CE across every evaluation point: held-out first (generalization),
+            # training windows as fallback — both stay comparable when the curriculum switches stages, unlike raw loss
+            criterion = record["plain_ce"]["heldout"].get("all")
+            if criterion is None:
+                criterion = record["plain_ce"]["train"].get("all")
+            if isinstance(criterion, (int, float)) and criterion < self.best_plain_ce:
+                self.best_plain_ce = float(criterion)
+                self._save(self.ckpt_dir / "best.pt", criterion, self._current_epoch, wait=False)
+                tc = self.train_config
+                if tc.hub_repo_id and tc.hub_push_every_ckpt:
+                    self._flush_checkpoint_writes()  # an in-flight last.pt write must not race the best rewrite
+                    self._push_checkpoint_to_hub(self.ckpt_dir / "best.pt")
         if torch.cuda.is_available():
             record["gpu_peak_mb"] = torch.cuda.max_memory_allocated() / 2**20
         self.metrics.event("eval", **record)
@@ -1300,6 +1315,7 @@ class KairosMultimodalPipeline:
             for epoch in range(start_epoch, tc.epochs + 1):
                 if self._train_sampler is not None:
                     self._train_sampler.set_epoch(epoch)  # reshuffle per epoch identically on all ranks
+                self._current_epoch = epoch
                 epoch_loss, skip = 0.0, 0
                 resume, self._resume = (self._resume, None) if epoch == start_epoch else (None, self._resume)
                 at_epoch_start = resume is not None and resume["epoch_batch"] == 0
@@ -1424,10 +1440,13 @@ class KairosMultimodalPipeline:
                     avg_loss = epoch_loss / max(1, len(self.loader))
                     self.writer.add_scalar("train/epoch_avg_loss", avg_loss, epoch)
                     if avg_loss < self.best_loss:
-                        self.best_loss = avg_loss
-                        self._save(self.ckpt_dir / "best.pt", avg_loss, epoch)
-                        if tc.hub_repo_id and tc.hub_push_every_ckpt:
-                            self._push_checkpoint_to_hub(self.ckpt_dir / "best.pt")
+                        self.best_loss = avg_loss  # tracked per run; not a selection criterion when plain CE exists
+                        if not math.isfinite(self.best_plain_ce):
+                            # no evaluation ever produced a plain CE: fall back to the old raw-loss criterion,
+                            # otherwise best.pt is picked on comparable plain-CE values (see _log_eval_metrics)
+                            self._save(self.ckpt_dir / "best.pt", avg_loss, epoch)
+                            if tc.hub_repo_id and tc.hub_push_every_ckpt:
+                                self._push_checkpoint_to_hub(self.ckpt_dir / "best.pt")
 
             if stopped:
                 if self.is_main_process:
@@ -1671,6 +1690,7 @@ class KairosMultimodalPipeline:
             "epoch_batch": self._cursor[0],  # batches of `epoch` already trained on
             "epoch_loss": self._cursor[1],
             "tokens_seen": self._tokens_seen,
+            "best_plain_ce": self.best_plain_ce if math.isfinite(self.best_plain_ce) else None,
             "rng": _rng_state(),
         }
         self._pending_ckpt_futures.append(self._ckpt_executor.submit(torch.save, payload, path))
@@ -1692,6 +1712,9 @@ class KairosMultimodalPipeline:
     def _adopt_resume(self, ckpt: dict) -> int:
         """Remembers where a checkpoint stopped (batch in the epoch, random state) and returns the epoch to start at."""
         self._tokens_seen = int(ckpt.get("tokens_seen", 0))
+        # older checkpoints have no best_plain_ce: the criterion restarts empty, same as a fresh run
+        best_plain_ce = ckpt.get("best_plain_ce")
+        self.best_plain_ce = float(best_plain_ce) if best_plain_ce is not None else float("inf")
         self._resume = {
             "epoch_batch": int(ckpt.get("epoch_batch", 0)),
             "epoch_loss": float(ckpt.get("epoch_loss", 0.0)),
