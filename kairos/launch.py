@@ -161,6 +161,32 @@ def run_dir_for(config: str, overrides: list[str], name: str) -> Path:
     return run_dir if run_dir.is_absolute() else ROOT / run_dir
 
 
+def _stage_mix(cfg: dict) -> list[str]:
+    """Names of the curriculum stages that are actually on, derived from the merged train config."""
+    train = cfg.get("train") or {}
+
+    def epoch(key: str) -> float:
+        return float(train.get(key, 0) or 0)
+
+    # deprecated `epochs=N` rewrites the three stage keys to (0, 0, N) in TrainConfig.__post_init__
+    if not any(epoch(k) > 0 for k in ("mae_epochs", "transition_epochs", "diffusion_epochs")) and epoch("epochs") > 0:
+        return ["diffusion"]
+    return [k.replace("_epochs", "") for k in ("mae_epochs", "transition_epochs", "diffusion_epochs") if epoch(k) > 0]
+
+
+def auto_run_name(config: str, overrides: list[str]) -> str | None:
+    """Builds `<config-stem>-<stage1>-...` from the merged config so a run is named after what it trains.
+
+    Returns None when no stage is active (nothing sensible to name) and lets the caller fall back."""
+    from .cli import _apply_overrides, _load_raw_config
+
+    path = Path(config) if Path(config).is_absolute() else ROOT / config
+    stages = _stage_mix(_apply_overrides(_load_raw_config(path), overrides or []))
+    if not stages:
+        return None
+    return f"{Path(config).stem}-" + "-".join(stages)
+
+
 def prepare_data(config: str, overrides: list[str], name: str) -> str:
     """Makes the datasets present (a one-time download into the cache) so that the training, and any resume, can run offline."""
     spec = load_config(config, overrides, name).get("hf_data") or {}
@@ -259,7 +285,11 @@ def parse(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="train.py", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument("--name", default=None, help="run name (default real_01, or smoke with --smoke)")
+    parser.add_argument(
+        "--name",
+        default=None,
+        help="run name; when omitted, derived from the config and active stages, e.g. pretrain_real-diffusion (or smoke with --smoke)",
+    )
     parser.add_argument("--config", default=DEFAULT_CONFIG)
     parser.add_argument("--batch-size", default="auto", help="'auto' measures on the GPU, or a number")
     parser.add_argument(
@@ -283,7 +313,15 @@ def parse(argv: list[str] | None) -> argparse.Namespace:
     )
     parser.add_argument("--bench-out", default="gpu_bench.json")
     opts = parser.parse_args(argv)
-    opts.name = opts.name or ("smoke" if opts.smoke else "real_01")
+    if not opts.name:
+        derived = None
+        if not opts.smoke:
+            try:
+                derived = auto_run_name(opts.config, opts.set)
+            except Exception:
+                derived = None  # unreadable config: fall back to the historic default below
+        opts.name = derived or ("smoke" if opts.smoke else "real_01")
+        print(f"run name (auto): {opts.name} — pass --name to override")
     return opts
 
 
