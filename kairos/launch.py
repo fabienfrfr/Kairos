@@ -174,17 +174,23 @@ def _stage_mix(cfg: dict) -> list[str]:
     return [k.replace("_epochs", "") for k in ("mae_epochs", "transition_epochs", "diffusion_epochs") if epoch(k) > 0]
 
 
-def auto_run_name(config: str, overrides: list[str]) -> str | None:
-    """Builds `<config-stem>-<stage1>-...` from the merged config so a run is named after what it trains.
+def _scope_tag(cfg: dict) -> str:
+    """Pilot (<10 % of the text, a scale test) or full run (the real thing), from hf_data.text_pct."""
+    pct = float((cfg.get("hf_data") or {}).get("text_pct", 0) or 0)
+    return "pilot" if pct < 10 else "full"
 
-    Returns None when no stage is active (nothing sensible to name) and lets the caller fall back."""
+
+def auto_run_name(config: str, overrides: list[str]) -> str | None:
+    """Builds `<scope>-<stage1>-...` (e.g. `full-diffusion`, `pilot-mae-transition-diffusion`) from the merged config so a run is
+    named after what it trains and how much data it sees; returns None when no stage is active (caller falls back)."""
     from .cli import _apply_overrides, _load_raw_config
 
     path = Path(config) if Path(config).is_absolute() else ROOT / config
-    stages = _stage_mix(_apply_overrides(_load_raw_config(path), overrides or []))
+    cfg = _apply_overrides(_load_raw_config(path), overrides or [])
+    stages = _stage_mix(cfg)
     if not stages:
         return None
-    return f"{Path(config).stem}-" + "-".join(stages)
+    return f"{_scope_tag(cfg)}-" + "-".join(stages)
 
 
 def prepare_data(config: str, overrides: list[str], name: str) -> str:
@@ -288,7 +294,7 @@ def parse(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument(
         "--name",
         default=None,
-        help="run name; when omitted, derived from the config and active stages, e.g. pretrain_real-diffusion (or smoke with --smoke)",
+        help="run name; when omitted, derived from the config: <scope>-<stages>, e.g. full-diffusion or pilot-mae-transition-diffusion (or smoke with --smoke)",
     )
     parser.add_argument("--config", default=DEFAULT_CONFIG)
     parser.add_argument("--batch-size", default="auto", help="'auto' measures on the GPU, or a number")
