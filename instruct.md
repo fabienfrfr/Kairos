@@ -1,6 +1,6 @@
 # Instruct
 
-Récuperer le projet complet https://github.com/fabienfrfr/Kairos
+Récupérer le projet complet depuis le dépôt [fabienfrfr/Kairos](https://github.com/fabienfrfr/Kairos).
 
 ## Workflow Initial
 1. Lister les fichiers du projet
