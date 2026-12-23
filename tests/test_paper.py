@@ -32,8 +32,10 @@ def _tex() -> str:
 
 def _cited() -> set[str]:
     keys = set()
-    for group in re.findall(r"\\cite[a-z]*\*?(?:\[[^\]]*\])*\{([^}]*)\}", _tex()):
-        keys |= {key.strip() for key in group.split(",")}
+    # \\nocite adds entries to the bibliography without an inline citation
+    for pattern in (r"\\cite[a-z]*\*?(?:\[[^\]]*\])*\{([^}]*)\}", r"\\nocite\*?\{([^}]*)\}"):
+        for group in re.findall(pattern, _tex()):
+            keys |= {key.strip() for key in group.split(",")}
     return keys
 
 
