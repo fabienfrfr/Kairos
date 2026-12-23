@@ -148,7 +148,7 @@ are planned and not reported (\S\ref{sec:future}).
         multi-seed statistics for codec, attention and training-objective choices and single-run sweeps for
         seven further factors.
   \item A readiness audit of the real pretraining datasets (\S\ref{sec:readiness}): tokens per example against the context
-        window, a short pilot (three seeds, unigram floors) and memorization tests with one to eight rows per modality.
+        window, a short pilot (three seeds, unigram floors), memorization tests with one to eight rows per modality, and two single-GPU pilots that settle the curriculum for the full run.
   \item A worked correlation-versus-causation case
         (\S\ref{sec:qkv-sharing}): a clear single-run effect that does not
         survive three controls or a seeded replication, and a recommendation to report
@@ -1034,19 +1034,7 @@ between seeds for the held-out value.}
 \label{tab:realstart}
 \end{table}
 
-\paragraph{Learning curves.} Figure~\ref{fig:curves} follows 400 steps of the same model (batch 4, peak rate $8\times10^{-3}$, 5\%
-warmup, cosine decay) on 37 windows built from 8 real rows per modality, with 8 other rows of each modality as unseen rows, for
-seeds 0, 1 and 2. The dash-dotted unigram floor is the cross-entropy on unseen tokens of a smoothed byte histogram fitted on the
-training tokens of the modality.
-
-\begin{figure}[t]
-    \centering
-    \includegraphics[width=\linewidth]{fig_learning_curves_seeds.pdf}
-    \caption{Plain cross-entropy over 400 steps: mean (line) and range (band) over three seeds, on training windows and unseen rows.
-    Dashed: the earlier single run with audio at factor 32, another windowing and another initialization, shown as a reference and not
-    as a control. Dotted: $\ln 290$; dash-dotted: unigram floor.}
-    \label{fig:curves}
-\end{figure}
+\paragraph{Learning curves.} Table~\ref{tab:curves} gives step-400 cross-entropies of the same model (batch 4, peak rate $8\times10^{-3}$, 5\% warmup, cosine decay) on 37 windows built from 8 real rows per modality, with 8 other rows of each modality as unseen rows; mean and range over seeds 0, 1 and 2. The unigram floor is the cross-entropy on unseen tokens of a smoothed byte histogram fitted on the training tokens of the modality.
 
 \begin{table}[t]
 \centering
@@ -1068,13 +1056,18 @@ Control & 5.62 (5.60--5.63) & 5.64 (5.63--5.65) & 5.55 & 5.51 \\
 \label{tab:curves}
 \end{table}
 
-Table~\ref{tab:curves} gives the values at step 400. On unseen rows only image ends below the floor fitted on the training windows ($4.99$ against $5.41$), with a wide range between seeds, but the
-floor fitted on 200 other rows is $5.08$, so the margin nearly vanishes ($0.09$ on average, and the unseen cross-entropy of one seed is
-above it). The image training windows stay near the first floor, so the apparent gain may come from the particular unseen rows; we did not
-test it. Video falls $0.50$ below the floor on training windows and stays above it on unseen rows, a pattern compatible with
-memorization. Text and lidar sit at the floor, audio and control above it. Three seeds give only
-a rough idea of the spread. This run is not a continuation of the memorization protocol of Section~\ref{sec:overfitmm}: that one trains on one
-short example for 300 steps at batch 1, this one sees 48 rows (37 windows) about 43 times at batch 4.
+On unseen rows only image ends below the floor fitted on the training windows ($4.99$ against $5.41$), but the floor fitted on 200 other rows is $5.08$, so the margin nearly vanishes ($0.09$ on average, and one seed above it). Image training windows stay near the first floor, so the gain may come from the particular unseen rows; we did not test it. Video falls $0.50$ below the floor on training windows and stays above it on unseen rows, a pattern compatible with memorization. Text and lidar sit at the floor, audio and control above it; three seeds give only a rough idea of the spread.
+
+\paragraph{Pilots on one GPU.} The CPU runs stop at 400 steps; two pilots of 1{,}764 steps (four epochs of the same mixture) ran on one RTX 5060 Ti, about 36 minutes each (curves in Figure~\ref{fig:pilots}), at batch 32 and peak rate $8\times10^{-3}$ with 5\% warmup and cosine decay, from the same initialization (identical step-0 evaluation). One is pure diffusion for all four epochs; the other runs MAE, transition, then diffusion (\S\ref{sec:curriculum-control}). Both held-out curves are flat after about 300 steps: the data saturate quickly and further passes buy little. Held-out CE covers text, image, audio and lidar; pure diffusion ends at $3.97$ against $4.19$ for the curriculum, with text, audio and lidar within $0.3$ nats either way, but image loses about one nat under the curriculum (training CE rises to $7.3$ mid-training and ends at $6.4$, against $5.3$ for pure diffusion, which stays near the unigram floor of Table~\ref{tab:curves}). The curriculum therefore shows no measurable benefit at this scale on these rows, and the planned full run is diffusion-only; \texttt{configs/pretrain\_full.yaml} already is. The pilots also fix the budget: about $1.2$\,s per step at batch 32 (about 27\,000 tokens per second) puts a full epoch ($27{,}582$ steps) at roughly nine hours on this card. One seed each; the image gap is far larger than the seed spread seen above, but one seed cannot bound it.
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=0.49\linewidth]{fig_pilot_train_loss.pdf}\quad
+    \includegraphics[width=0.49\linewidth]{fig_pilot_eval.pdf}\\[3pt]
+    \includegraphics[width=\linewidth]{fig_pilot_modality_ce.pdf}
+    \caption{Two 1{,}764-step pilots on one RTX 5060 Ti from the same initialization. Top left: training loss per step; dashed verticals mark curriculum stage switches. Top right: evaluation loss at each evaluation point (stage-dependent for the curriculum run). Bottom: held-out plain CE per modality on a common scale. The curriculum ends above pure diffusion and pulls image about one nat away from where pure diffusion leaves it.}
+    \label{fig:pilots}
+\end{figure}
 
 \paragraph{Memorization with more examples.} To relate the pilot to the protocol of Section~\ref{sec:overfitmm}, we repeat it with 1, 2, 4
 and 8 rows per modality (text included), each cropped to about 128 modality tokens, at batch 1 and rate $8\times10^{-3}$, with the
@@ -1138,7 +1131,7 @@ Rows & Windows & All & Text & Image & Video & Audio \\
     \label{fig:memscale}
 \end{figure}
 
-\paragraph{Scale factors by modality.} Table~\ref{tab:scalegrid} (and Figure~\ref{fig:scalegrid} in the appendix) reports every modality and factor of
+\paragraph{Scale factors by modality.} Table~\ref{tab:scalegrid} reports every modality and factor of
 \texttt{configs/explore.yaml}, each trained alone for 50 steps (batch 2, rate $8\times10^{-3}$, one seed), with training and unseen rows
 cropped to the same number of tokens at every factor of a modality. The gain is the unigram floor at that factor minus the unseen
 cross-entropy. A floor fitted on a few hundred tokens with add-one smoothing over 290 symbols is inflated (it can exceed $\ln 290$), so a
@@ -1189,14 +1182,10 @@ with the small floor, $0.03$ with the larger one). Lidar and audio end nearest t
 the token statistics with the factor, so gains are not a ranking of factors across modalities, and with one seed the differences within
 a modality are not conclusive.
 
-\paragraph{Scope of these runs and what they are for.} The datasets in full are 640{,}646 text rows (898\,M bytes, byte-level) and 6{,}336 multimodal rows (about 5.5\,M tokens at the adjusted scale factors), about 882{,}737 windows of 1\,024 tokens, so that the multimodal rows are 0.6\% of the tokens. Every run reported here used one CPU core and a small fraction of that: the
-30-step start saw 135{,}168 tokens ($0.015\%$ of one pass over everything) and the 400-step curves 1{,}638{,}400 tokens ($0.18\%$), drawn from 8 to 10
-rows per modality (a few thousandths of a percent of the text rows, between $0.2\%$ and $4.6\%$ of each multimodal modality). They are a pilot meant to decide whether an expensive run is worth starting, not
-a training result: they show that the pipeline runs on every modality, how much context an example needs, and where the model stands against a unigram predictor. They do not validate a learning rate or a scale factor. We would continue to the full run if a pilot of a few thousand steps on a GPU brings the held-out cross-entropy of every modality
-clearly below its unigram floor and the measured throughput fits the budget; these criteria are a proposal, not measured thresholds. The repository holds two configurations: the pilot with $1\%$ of the text and all the multimodal rows
-(\texttt{configs/pretrain\_real.yaml}, about 14\,000 steps per epoch at batch 4 and about 14 to 23 hours per epoch on this CPU, from 3.6 to 5.8 s per step measured) and one epoch over $100\%$ of both datasets (\texttt{configs/pretrain\_full.yaml},
-27{,}582 steps at batch 32, without the curriculum since stages are counted in epochs); commands to launch, resume and evaluate them are in \texttt{docs/TRAINING.md}.
-The throughput on a GPU, the stability of the learning rate over a long run and the held-out loss per modality after training are not measured.
+\paragraph{Scope of these runs and what they are for.} The datasets in full are 640{,}646 text rows (898\,M bytes, byte-level) and 6{,}336 multimodal rows (about 5.5\,M tokens at the adjusted scale factors), about 882{,}737 windows of 1\,024 tokens, so that the multimodal rows are 0.6\% of the tokens. The CPU runs reported here used one core and a small fraction of that: the
+30-step start saw 135{,}168 tokens ($0.015\%$ of one pass over everything), the 400-step curves $1{,}638{,}400$ tokens ($0.18\%$), and each GPU pilot about $57.8$ million ($6.4\%$), all drawn from only a few rows per modality (between $0.2\%$ and $4.6\%$ of each multimodal modality, a few thousandths of a percent of the text rows). They are pilots meant to decide whether an expensive run is worth starting, not training results: they show that the pipeline runs on every modality, how much context one example needs, where the model stands against a unigram predictor, and now what a GPU step costs (about nine hours for a full epoch). They do not validate a learning rate or a scale factor, and their held-out rows cover text, image, audio and lidar only. The repository holds two configurations: the pilot with $1\%$ of the text and all the multimodal rows
+(\texttt{configs/pretrain\_real.yaml}, about 14\,000 windows per epoch, so 3\,502 steps at batch 4; a step takes 3.6 to 5.8 s on this CPU, hence about 3.5 to 5.7 hours per pass) and one epoch over $100\%$ of both datasets (\texttt{configs/pretrain\_full.yaml},
+27{,}582 steps at batch 32, diffusion-only since stages are counted in epochs); commands to launch, resume and evaluate them are in \texttt{docs/TRAINING.md}. Whether a full epoch changes the curriculum verdict, and whether any modality generalizes beyond memorization at that scale, remain open (\S\ref{sec:foundation}).
 
 \section{Discussion}
 
@@ -1257,7 +1246,7 @@ The numbers come from \texttt{scripts/experiments/roofline.py}.
 
 The title names a byte-level foundation model: one model pretrained on the bytes of every modality and then adapted. Nothing measured in
 this paper supports that claim yet. The models have 2 to 8M parameters and are trained on one sentence, a few dozen windows or a short run on a
-small sample; the experiments check that the model can be optimized and how it behaves on each modality (Figure~\ref{fig:curves}), not
+small sample; the experiments check that the model can be optimized and how it behaves on each modality (Table~\ref{tab:curves}), not
 that it generalizes. Whether this structure will generalize is open, and a negative outcome is possible.
 
 There is a reason to expect a positive one, which we state as a hypothesis motivated by the objective rather than as a result. Under the
@@ -1270,7 +1259,7 @@ images, audio and control signals, and were obtained with much larger models; th
 
 What would test the hypothesis: held-out loss per modality on the full datasets as a function of data and parameters; a comparison with an
 autoregressive baseline of the same size on the same bytes and data budget; and cross-modal tasks that the paired data allow (a caption from
-an image, an image from a caption), with the memorization-versus-unseen contrast of Figure~\ref{fig:curves} repeated at the scale where
+an image, an image from a caption), with the memorization-versus-unseen contrast of Table~\ref{tab:curves} repeated at the scale where
 text and lidar are no longer the only modalities that move.
 
 \subsection{Limitations}
@@ -1279,8 +1268,8 @@ The ablation study memorizes one sentence in 16 copies on text only, with a wind
 attends globally, on CPU, with the runs of Tables~\ref{tab:seeds}--\ref{tab:qkv-sharing} produced before seeds were fixed (not bit-reproducible); its metric is a minimum over
 noisy per-step losses. Only Table~\ref{tab:seeds} and \S\ref{sec:qkv-sharing} carry multi-seed
 or multi-control statistics; the other sweeps are single-run. Parameter counts of the ablation
-rows in Table~\ref{tab:seeds} other than the baseline are carried over from earlier logs. The
-The one-example tests of \S\ref{sec:overfitmm} use one example per modality, one seed (two for Table~\ref{tab:overfitmm}), 300 steps and a single codec in the scale runs, and their cropped examples keep the start of the signal; the pilot of \S\ref{sec:readiness} is 400 steps on 8 rows per modality with three seeds (two for the learning-rate table, one for the 50-step grid), and the unigram floors are fitted on a few hundred tokens or on 200 rows. No dense baseline
+rows in Table~\ref{tab:seeds} other than the baseline are carried over from earlier logs.
+The one-example tests of \S\ref{sec:overfitmm} use one example per modality, one seed (two for Table~\ref{tab:overfitmm}), 300 steps and a single codec in the scale runs, and their cropped examples keep the start of the signal; the pilot of \S\ref{sec:readiness} is 400 steps on 8 rows per modality with three seeds (two for the learning-rate table, one for the 50-step grid), and the unigram floors are fitted on a few hundred tokens or on 200 rows; the two GPU pilots of \S\ref{sec:readiness} also have one seed each. No dense baseline
 is compared, so nothing here supports a claim of superiority; the multimodal, curriculum and
 memory-gate components have no supporting result yet. The target sizing is analytical.
 
@@ -1317,18 +1306,6 @@ which is why we recommend seeded runs, steps-to-threshold and control runs befor
 multimodal training and comparison with existing models are the objectives of the run described
 in \S\ref{sec:future}; the 200M/25M design point of \S\ref{sec:sizing} is a sizing exercise only.
 
-\section*{Changes in version 2}
-
-\begin{itemize}
-  \item a new subsection (\S\ref{sec:overfitmm}) tests the memorization of one example per modality and scale factor, at full length and cropped to equal length, with a convergence-speed table and a heatmap;
-  \item the notebook configuration has $3.82$M parameters ($1.31$M active), measured on the instantiated model, instead of the $\sim$14--15M of version 1, an estimate that had not been checked; the range stated for the networks becomes 2--8M;
-  \item the corruption section documents the \texttt{<MASK>} option and the two values of the reweighting clip ($c=3$ in the library, $c=10$ in the ablation configurations);
-  \item the interpretation of the scale grid is qualified: it keeps the full example at every factor and confounds the factor with the length of the example;
-  \item the pilot of \S\ref{sec:readiness} is redone with an audio scale factor of 16 (the audio example then slightly exceeds one window), model initialization that follows the seed (in version 1 it did not), three learning rates over two seeds, 400-step learning curves over three seeds with unigram floors, a scale grid cropped to equal length (in the appendix), and tests of memorization with one to eight rows per modality, alone and sharing a window;
-  \item the plans and results of these runs are saved in \texttt{docs/experiments/results/};
-  \item the abstract, summary, limitations and future work follow these changes.
-\end{itemize}
-
 \section*{Code and reproducibility}
 
 Code, configurations and logs are in the repository. Ablation configurations
@@ -1336,20 +1313,8 @@ are in \texttt{configs/ablations/}; a run is
 \texttt{kairos overfit configs/ablations/<name>.yaml --steps 600 --mask-p-max 0.3
 --no-mask-reweight --seed <0|1|2>}. The sizing numbers of \S\ref{sec:sizing} come from
 \texttt{scripts/experiments/roofline.py}, checked by \texttt{tests/test\_roofline.py} and
-\texttt{tests/test\_paper.py}. The one-example tests, their heatmap and speed table, and the staged exploration are \texttt{make overfit}, \texttt{make heatmaps}, \texttt{make overfit-report} and \texttt{make explore}; the plan each stage ran with is in \nolinkurl{docs/experiments/results/overfit/plans/}. The pilot of \S\ref{sec:readiness} is \texttt{scripts/experiments/run\_lr\_seeds.sh}, \texttt{scripts/experiments/run\_curve\_seeds.sh}, \texttt{scripts/experiments/modality\_scale\_grid.py}, \texttt{scripts/experiments/memorization\_scaling.py} and \texttt{scripts/experiments/memorization\_isolation.py}; \texttt{scripts/experiments/pilot\_plans.py} writes their plans to \nolinkurl{docs/experiments/results/pilot\_plans/}, and \texttt{tests/test\_pilot\_plans.py} checks the saved runs against them. The results are in \nolinkurl{docs/experiments/results/}: \texttt{lr\_seeds/} (Table~\ref{tab:realstart}), \texttt{learning\_curves\_real\_seed*.json} (Figure~\ref{fig:curves}, Table~\ref{tab:curves}), \texttt{memorization\_scaling/} and \texttt{memorization\_isolation/} (Tables~\ref{tab:memscale} and~\ref{tab:memiso}) and \texttt{scale\_grid/} (Table~\ref{tab:scalegrid}). The pretraining notebook (marimo) is
+\texttt{tests/test\_paper.py}. The one-example tests, their heatmap and speed table, and the staged exploration are \texttt{make overfit}, \texttt{make heatmaps}, \texttt{make overfit-report} and \texttt{make explore}; the plan each stage ran with is in \nolinkurl{docs/experiments/results/overfit/plans/}. The pilot of \S\ref{sec:readiness} is \texttt{scripts/experiments/run\_lr\_seeds.sh}, \texttt{scripts/experiments/run\_curve\_seeds.sh}, \texttt{scripts/experiments/modality\_scale\_grid.py}, \texttt{scripts/experiments/memorization\_scaling.py} and \texttt{scripts/experiments/memorization\_isolation.py}; \texttt{scripts/experiments/pilot\_plans.py} writes their plans to \nolinkurl{docs/experiments/results/pilot\_plans/}, and \texttt{tests/test\_pilot\_plans.py} checks the saved runs against them. The results are in \nolinkurl{docs/experiments/results/}: \texttt{lr\_seeds/} (Table~\ref{tab:realstart}), \texttt{learning\_curves\_real\_seed*.json} (Table~\ref{tab:curves}), \texttt{memorization\_scaling/} and \texttt{memorization\_isolation/} (Tables~\ref{tab:memscale} and~\ref{tab:memiso}) and \texttt{scale\_grid/} (Table~\ref{tab:scalegrid}). The pretraining notebook (marimo) is
 \texttt{notebook/kairos\_pretraining.py}.
-
-\appendix
-\section{Scale grid over steps}
-Figure~\ref{fig:scalegrid} shows the gain of Table~\ref{tab:scalegrid} at every evaluation step.
-
-\begin{figure}[H]
-    \centering
-    \includegraphics[width=\linewidth]{fig_scale_grid.pdf}
-    \caption{Gain on unseen rows (unigram floor minus cross-entropy, nats) by modality and factor (rows) and optimizer step (columns),
-    for the two floors. Red: worse than the floor.}
-    \label{fig:scalegrid}
-\end{figure}
 
 \bibliographystyle{plainnat}
 \bibliography{kairos_references}
