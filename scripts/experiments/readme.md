@@ -43,6 +43,7 @@ Runners of every paper experiment and analysis: readiness checks, learning curve
 | `make_heatmaps.py` | heatmap of the one-example grids, full example vs equal length | `make heatmaps` |
 | `roofline.py` | roofline sizing of sparse-MoE training steps; source of the compute table | checked by tests/test_roofline.py and tests/test_paper.py |
 | `paper_abstract.py` | plain-text arXiv abstract derived from the LaTeX one, so the two cannot drift apart | checked by tests/test_paper.py |
+| `render_paper_figs.py` | renders every figure PDF of the paper into a sibling PNG for the French translation (needs poppler) | manual run; used by kairos_paper_fr.md |
 
 ## Shell launchers
 
