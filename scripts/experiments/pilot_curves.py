@@ -6,9 +6,13 @@ import argparse
 import json
 import math
 import subprocess
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
+from exploration.style import COLORS, RC, run_label
+
 RUNS_FOLDER = "checkpoints/kairos-multimodal"
 CONFIG_KEYS = ("lr", "warmup_frac", "epochs", "mae_epochs", "transition_epochs", "diffusion_epochs")
 
@@ -141,64 +145,47 @@ def plot(result: dict, out_dir: str) -> list[str]:
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    plt.rcParams.update({"font.size": 7, "pdf.fonttype": 42})
+    plt.rcParams.update(RC)
     names = sorted(result["runs"])
     if not names:
         return []
-    colors = list(plt.get_cmap("tab10").colors)
+    colors = COLORS
     outdir = Path(out_dir)
     outdir.mkdir(parents=True, exist_ok=True)
     paths = []
 
-    # figure 1: train loss per run, raw + smoothed, curriculum switches annotated
-    fig, ax = plt.subplots(figsize=(5.6, 3.2))
+    # figure 1: train loss per run, raw and smoothed, dashed lines at curriculum switches
+    fig, ax = plt.subplots(figsize=(3.3, 2.3))
     for i, name in enumerate(names):
         entry = result["runs"][name]
         xs, ys = entry["train_loss"]["step"], [v for v in entry["train_loss"]["loss"] if v is not None]
-        ax.plot(xs[: len(ys)], ys, color=colors[i], linewidth=0.8, alpha=0.35)
-        ax.plot(xs[: len(ys)], ema(ys), color=colors[i], linewidth=1.6, label=name)
-        for step, label in stage_marks(entry.get("config"), entry.get("final_step")):
+        ax.plot(xs[: len(ys)], ys, color=colors[i], linewidth=0.5, alpha=0.2)
+        ax.plot(xs[: len(ys)], ema(ys), color=colors[i], label=run_label(name))
+        for step, _ in stage_marks(entry.get("config"), entry.get("final_step")):
             ax.axvline(step, color="grey", linestyle="--", linewidth=0.7)
-            ax.text(
-                step, 0.93, label, fontsize=6, color="grey", ha="center", va="top", transform=ax.get_xaxis_transform()
-            )
     ax.set_xlabel("optimizer step")
-    ax.set_ylabel("loss (stage-dependent for the curriculum run)")
-    ax.set_title("train loss", fontsize=9)
-    ax.grid(alpha=0.25)
-    ax.legend(fontsize=7, frameon=False, loc="upper right")
-    fig.tight_layout()
+    ax.set_title("(a) training loss", loc="left")
+    ax.legend(loc="upper right")
+    fig.tight_layout(pad=0.4)
     path = str(outdir / "fig_pilot_train_loss.pdf")
     fig.savefig(path)
     paths.append(path)
 
-    # figure 2: eval loss per evaluation point, best point marked
-    fig, ax = plt.subplots(figsize=(5.6, 3.2))
+    # figure 2: eval loss per evaluation point, best point annotated
+    fig, ax = plt.subplots(figsize=(3.3, 2.3))
     for i, name in enumerate(names):
         entry = result["runs"][name]
         pts = [(p["step"], p.get("eval_loss")) for p in entry["eval"] if p.get("eval_loss") is not None]
-        ax.plot(
-            [s for s, _ in pts], [v for _, v in pts], "o--", color=colors[i], linewidth=1.0, markersize=3, label=name
-        )
-        best = min(pts, key=lambda t: t[1]) if pts else None
-        if best:
-            ax.plot([best[0]], [best[1]], "o", color=colors[i], markersize=7)
-            ax.annotate(
-                f"{best[1]:.2f}",
-                (best[0], best[1]),
-                textcoords="offset points",
-                xytext=(0, 9),
-                ha="center",
-                fontsize=6.5,
-            )
+        ax.plot([s for s, _ in pts], [v for _, v in pts], "o-", color=colors[i], markersize=2.5)
+        if pts:
+            step, best = min(pts, key=lambda t: t[1])
+            ax.annotate(f"{best:.2f}", (step, best), textcoords="offset points", xytext=(0, -10), ha="center")
         for step, _ in stage_marks(entry.get("config"), entry.get("final_step")):
             ax.axvline(step, color="grey", linestyle="--", linewidth=0.7)
+    ax.margins(y=0.12)
     ax.set_xlabel("optimizer step")
-    ax.set_ylabel("eval loss (model's own loss)")
-    ax.set_title("eval loss per evaluation point", fontsize=9)
-    ax.grid(alpha=0.25)
-    ax.legend(fontsize=7, frameon=False)
-    fig.tight_layout()
+    ax.set_title("(b) evaluation loss", loc="left")
+    fig.tight_layout(pad=0.4)
     path = str(outdir / "fig_pilot_eval.pdf")
     fig.savefig(path)
     paths.append(path)
@@ -210,15 +197,14 @@ def plot(result: dict, out_dir: str) -> list[str]:
             for mod in ((point.get("plain_ce") or {}).get("heldout") or {}).get("by_modality", {}):
                 if mod not in mods:
                     mods.append(mod)
-    ncol = min(3, len(mods)) or 1
+    ncol = min(4, len(mods)) or 1
     nrow = math.ceil(len(mods) / ncol) if mods else 1
-    fig, axes = plt.subplots(nrow, ncol, figsize=(3.4 * ncol, 2.9 * nrow), sharex=True)
+    fig, axes = plt.subplots(nrow, ncol, figsize=(6.7, 1.9 * nrow), sharex=True, sharey=True)
     flat = axes.ravel().tolist() if hasattr(axes, "ravel") else [axes]  # single- and multi-row layouts alike
     all_ce: list[float] = []  # one common Y scale across panels, so modalities stay visually comparable
     for j, mod in enumerate(mods):
         ax = flat[j]
-        ax.set_title(mod.lower(), fontsize=9)
-        ax.grid(alpha=0.25)
+        ax.set_title(f"({'cdefgh'[j]}) {mod.lower()}", loc="left")
         for i, name in enumerate(names):
             pairs = [
                 (p["step"], ce_modality(result["runs"][name], p, mod))
@@ -231,11 +217,9 @@ def plot(result: dict, out_dir: str) -> list[str]:
                 [v for _, v in pairs],
                 "o-",
                 color=colors[i],
-                linewidth=1.0,
-                markersize=2.5,
-                label=name,
+                markersize=2,
+                label=run_label(name),
             )
-        ax.legend(fontsize=6, frameon=False, loc="upper right")
     if all_ce:
         lo, hi = min(all_ce), max(all_ce)
         pad = max(0.25, (hi - lo) * 0.1)
@@ -246,8 +230,8 @@ def plot(result: dict, out_dir: str) -> list[str]:
             ax.set_visible(False)
             continue
         ax.set_xlabel("optimizer step")
-    flat[0].set_ylabel("held-out plain CE (nats)")
-    fig.tight_layout(rect=(0, 0.02, 1, 0.95))
+    flat[0].set_ylabel("held-out CE (nats)")
+    fig.tight_layout(pad=0.4)
     path = str(outdir / "fig_pilot_modality_ce.pdf")
     fig.savefig(path)
     paths.append(path)

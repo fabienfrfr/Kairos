@@ -12,6 +12,7 @@ import numpy as np
 ROOT = Path(__file__).parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 from exploration.curves import load_runs
+from exploration.style import RC
 
 OVERFIT = ROOT / "docs" / "experiments" / "results" / "overfit"
 FULL_STAGES = ("scale",)
@@ -38,27 +39,31 @@ def plot_grid(full: list[dict], equal: list[dict], out_path: Path) -> None:
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    plt.rcParams.update({"pdf.fonttype": 42})
+    plt.rcParams.update({**RC, "axes.grid": False})
     from matplotlib.colors import LogNorm
 
     labels = [r["label"] for r in equal]
-    fig, axes = plt.subplots(1, 2, figsize=(10, 6.2), sharey=True)
-    for ax, runs, title in ((axes[0], full, "full example"), (axes[1], equal, "equal length")):
+    fig, axes = plt.subplots(1, 2, figsize=(6.7, 5.0), sharey=True, layout="constrained")
+    titles = ("(a) full example", "(b) cropped to equal length")
+    for ax, runs, title in zip(axes, (full, equal), titles, strict=True):
         mat = grid_matrix(runs, labels)
         image = ax.imshow(mat, aspect="auto", cmap="viridis_r", norm=LogNorm(0.01, 6.0))
-        ax.set_xticks(range(0, 11, 2), [30 * k for k in range(0, 11, 2)])
-        ax.set_title(title, fontsize=9)
+        ax.set_xticks(range(0, 11, 5), [30 * k for k in range(0, 11, 5)])
+        ax.set_title(title, loc="left")
         ax.set_xlabel("optimizer step")
+        ax.spines[:].set_visible(False)
+        ax.tick_params(length=0)
         for i in range(len(labels)):
             if not np.isnan(mat[i, -1]):
                 ink = "black" if mat[i, -1] < 0.3 else "white"
                 ax.text(10, i, f"{mat[i, -1]:.2f}", ha="center", va="center", fontsize=6, color=ink)
         for k in range(1, len(labels)):
             if labels[k].split()[0] != labels[k - 1].split()[0]:
-                ax.axhline(k - 0.5, color="white", linewidth=1.5)
-    axes[0].set_yticks(range(len(labels)), labels, fontsize=7)
-    fig.colorbar(image, ax=axes, label="cross-entropy on the example (nats, log scale)", shrink=0.8)
-    fig.savefig(out_path, bbox_inches="tight")
+                ax.axhline(k - 0.5, color="white", linewidth=3)
+    axes[0].set_yticks(range(len(labels)), [label.replace(" ", " ×") for label in labels], fontsize=6.5)
+    bar = fig.colorbar(image, ax=axes, orientation="horizontal", shrink=0.6, aspect=40)
+    bar.set_label("cross-entropy (nats, log scale)")
+    fig.savefig(out_path)
 
 
 def main(argv: list[str] | None = None) -> None:

@@ -20,6 +20,7 @@ import check_pretraining_readiness as rd
 import learning_curves as lc
 import modality_scale_grid as grid
 from exploration.measures import crop_row
+from exploration.style import COLORS, RC
 
 RESULTS = ROOT / "docs" / "experiments" / "results" / "memorization_scaling"
 SIZES, TARGET, PASSES, SEED = (1, 2, 4, 8), 128, 300, 0
@@ -120,23 +121,25 @@ def plot(out_path: str) -> None:
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    plt.rcParams.update({"font.size": 7, "pdf.fonttype": 42})
+    plt.rcParams.update(RC)
 
     runs = {n: json.loads((RESULTS / f"n{n}.json").read_text()) for n in SIZES if done(RESULTS / f"n{n}.json")}
-    fig, axes = plt.subplots(2, 4, figsize=(7.0, 4.4), sharex=True, sharey=True)
+    fig, axes = plt.subplots(2, 4, figsize=(6.7, 3.6), sharex=True, sharey=True)
     for ax, name in zip(axes.flat, ["all", *lc.COLORS], strict=False):
-        for n, result in runs.items():
+        for color, (n, result) in zip(COLORS, runs.items(), strict=False):
             x = [r["step"] / result["windows"]["train"] for r in result["log"]]
             ce = [r["ce"]["train"] for r in result["log"]]
-            ax.plot(x, [c["all"] if name == "all" else c["by_modality"][name] for c in ce], label=f"{n} per modality")
-        ax.axhline(math.log(290), color="grey", linewidth=0.8, linestyle=":")
-        ax.set_title(name.lower(), fontsize=8)
-        ax.grid(alpha=0.25)
+            y = [c["all"] if name == "all" else c["by_modality"][name] for c in ce]
+            ax.plot(x, y, color=color, label=f"{n} row{'s' * (n > 1)} per modality")
+        ax.axhline(math.log(290), color="grey", linewidth=0.8, linestyle=":", label="uniform guess")
+        ax.axhline(0.5, color="grey", linewidth=0.8, linestyle="--", label="0.5 nat threshold")
+        ax.set_yscale("log")
+        ax.set_title(name.lower(), loc="left")
     axes.flat[-1].axis("off")
-    axes.flat[-1].legend(*axes.flat[0].get_legend_handles_labels(), loc="center", fontsize=7, frameon=False)
+    axes.flat[-1].legend(*axes.flat[0].get_legend_handles_labels(), loc="center")
     fig.supxlabel("passes over the training windows", fontsize=8)
-    fig.supylabel("training cross-entropy (nats)", fontsize=8)
-    fig.tight_layout()
+    fig.supylabel("training CE (nats, log)", fontsize=8)
+    fig.tight_layout(pad=0.4)
     fig.savefig(out_path)
 
 
