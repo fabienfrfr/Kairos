@@ -38,20 +38,21 @@
 \usepackage{float}
 \usepackage{float}
 \usepackage[section]{placeins}
+\renewcommand{\topfraction}{0.9}\renewcommand{\textfraction}{0.07}\renewcommand{\floatpagefraction}{0.8}
 \usepackage[font=small,labelfont=bf]{caption}
 \usepackage{graphicx}
 \usepackage{algorithm}
 \usepackage{algpseudocode}
 \usepackage[colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
-\hypersetup{pdftitle={KairosFM: Toward a Byte-Level Foundation Model for Every Modality. A PyramidalCodec to Wrap Backbones in Parallel: Sanity Checks at Tiny Scale},pdfauthor={Fabien Furfaro},pdfkeywords={byte-level, multimodal, diffusion language model, mixture of experts, gated DeltaNet}}
+\hypersetup{pdftitle={KairosFM: Toward a Byte-Level Foundation Model for Every Modality. Wrapping Parallel Backbones in a Pyramidal Codec. Sanity Checks at Tiny Scale},pdfauthor={Fabien Furfaro},pdfkeywords={byte-level, multimodal, diffusion language model, mixture of experts, gated DeltaNet}}
 \sloppy
 
 \title{\textbf{KairosFM: Toward a Byte-Level Foundation Model\\for Every Modality}\\[0.5em]
-\normalsize\normalfont A PyramidalCodec to Wrap Backbones in Parallel: Sanity Checks at Tiny Scale}
+\normalsize\normalfont Wrapping Parallel Backbones in a Pyramidal Codec: Sanity Checks at Tiny Scale}
 
 \author{Fabien Furfaro\thanks{Code and configurations:
 \url{https://github.com/fabienfrfr/Kairos}}}
-\date{\today}
+\date{December 2026}
 
 \usepackage{titling}
 \setlength{\droptitle}{-1.2cm}
@@ -62,9 +63,6 @@
 
 \begin{document}
 \maketitle
-
-% Cite the paper itself: its bib entry stays in the source so readers can reuse it.
-\nocite{furfaro2026kairos}
 
 \begin{abstract}
 \textbf{Background:} Language models usually rely on a subword tokenizer, which ties them to text. Kairos reads
@@ -111,7 +109,7 @@ choices show no measurable effect, and generalization is not yet shown.
 
 \textbf{Contributions:}
 \begin{enumerate}
-  \item A PyramidalCodec that takes the grouping role of a subword tokenizer, around a byte-level backbone
+  \item A PyramidalCodec that wraps parallel backbones and is the single interface between raw bytes and them
         (\S\ref{sec:codec}).
   \item The architecture, specified from its implementation (Figure~\ref{fig:architecture_overview}, \S\ref{sec:model}).
   \item Seeded convergence tests of codec, attention and training choices, and one-example tests of every
@@ -154,8 +152,12 @@ gating~\citep{qiu2025gated}; its authors report a loss on par with Full AttnRes 
 \emph{Multi-token prediction}~\citep{stern2018blockwise,gloeckle2024mtp} trains several future tokens at once.
 Kairos implements none of the three.
 
-\paragraph{Positioning.} Kairos assembles these components and adds a pyramidal codec and a cross-session
-memory gate. We made no systematic literature search and claim no further novelty.
+\paragraph{Positioning.} Our main contribution is the PyramidalCodec. Multi-scale language models exist:
+\citet{subramanian2020multiscale} learn text representations at several scales, and MegaByte groups bytes into
+patches. The codec differs in its design: it reads one multimodal byte stream as parallel views, wraps a
+backbone around each scale, routes each modality to a subset of scales and fuses them back to bytes. We are not
+aware of a prior model with this combination, although we made no systematic literature search. The other
+components are assembled from the works above, with a cross-session memory gate as a secondary addition.
 
 \section{Model}
 \label{sec:model}
@@ -197,14 +199,15 @@ Control & action and state, 2 bytes each, interleaved & \texttt{<OBS>} for state
 
 \end{table}
 
-\subsection{PyramidalCodec: learned grouping instead of a subword tokenizer}
+\subsection{PyramidalCodec: a wrapper around parallel backbones}
 \label{sec:codec}
 
 This is the central design choice. The idea is to read one sentence at several zoom levels: in
 Figure~\ref{fig:codec}, 27 bytes are seen as 9 groups of 3 and as 3 groups of 9, and the views are then merged
 to predict each byte. The byte serialization above has no learned vocabulary. Grouping bytes into
-larger units, the role of a subword tokenizer, is learned inside the network: the codec sits between the byte
-embeddings and the Transformer-like backbone, and mirrors itself back to bytes at the output. No
+larger units, the role of a subword tokenizer, is learned inside the network: the codec plugs in after the byte
+embeddings, wraps one Transformer-like backbone per scale, and decodes back to bytes at the output. One byte embedding and this codec thus replace the per-modality
+tokenizers, embeddings and encoder/decoders of a usual multimodal pipeline. No
 tokenizer-based or codec-free baseline is compared yet, so its benefit remains to be shown.
 
 Token and family embeddings are fused linearly; the tied output head predicts both. The codec

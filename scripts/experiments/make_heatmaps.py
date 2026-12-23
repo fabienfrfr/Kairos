@@ -43,7 +43,7 @@ def plot_grid(full: list[dict], equal: list[dict], out_path: Path) -> None:
     from matplotlib.colors import LogNorm
 
     labels = [r["label"] for r in equal]
-    fig, axes = plt.subplots(1, 2, figsize=(6.7, 5.0), sharey=True, layout="constrained")
+    fig, axes = plt.subplots(1, 2, figsize=(6.7, 4.4), sharey=True, layout="constrained")
     titles = ("(a) full example", "(b) cropped to equal length")
     for ax, runs, title in zip(axes, (full, equal), titles, strict=True):
         mat = grid_matrix(runs, labels)
