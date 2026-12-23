@@ -119,6 +119,14 @@ def test_every_included_graphic_exists_in_the_paper_folder():
         assert (_PAPER / name).is_file(), name
 
 
+def test_every_embedded_image_has_a_pdf_png_pair():
+    """Each image embedded in the French translation exists as a paper figure PDF with a rendered PNG."""
+    md = (_PAPER / "kairos_paper_fr.md").read_text(encoding="utf-8")
+    for link in re.findall(r"!\[[^\]]*\]\(\./([^)\s]+\.png)\)", md):
+        assert (_PAPER / link).is_file(), link
+        assert (_PAPER / link).with_suffix(".pdf").is_file(), link
+
+
 def _codec_svg_text(path=_CODEC_SVG):
     return re.sub(r"<[^>]+>", "", path.read_text(encoding="utf-8")).replace("\n", "")
 

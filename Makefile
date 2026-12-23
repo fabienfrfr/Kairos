@@ -109,6 +109,9 @@ heatmaps: ## Heatmap of the one-example grids, full against equal length (docs/p
 overfit-report: ## Convergence speed of the one-example grids: results/overfit/convergence_*.json and the paper table
 	uv run python scripts/experiments/overfit_report.py
 
+paper-figs: ## Render every figure PDF included in the paper as PNG (embedded by kairos_paper_fr.md)
+	uv run python scripts/experiments/render_paper_figs.py
+
 overfit: ## Every overfit test: text ablations, one example per modality, per scale factor (PART="multimodal scale")
 	uv run $(UV_TORCH_EXTRA) python scripts/experiments/overfit_suite.py $(if $(PART),--part $(PART)) $(ARGS)
 

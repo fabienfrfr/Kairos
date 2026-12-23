@@ -21,7 +21,9 @@ Décembre 2026
 
 ---
 
-*Figure d'ouverture : `kairos_architecture.pdf` — Flux de données et d'entraînement de Kairos. Chaque modalité devient un unique flux d'octets (§3.1) ; un seul mécanisme de masquage sert les trois étapes du curriculum.*
+![Flux de données et d'entraînement de Kairos](./kairos_architecture.png)
+
+**Figure (ouverture) — Flux de données et d'entraînement de Kairos. Chaque modalité devient un unique flux d'octets (§3.1) ; un seul mécanisme de masquage sert les trois étapes du curriculum.** *(Source : [`kairos_architecture.pdf`](./kairos_architecture.pdf))*
 
 ## 1. Introduction
 
@@ -58,9 +60,11 @@ Le pseudo-code du codec, de l'agrégation résiduelle, du gate mémoire et du pa
 
 ### 3.1 Tokenizer multimodal au niveau des octets
 
-Le tokenizer hérite de ByT5 (Xue et al., 2022) : un vocabulaire unique de 290 entrées (3 identifiants spéciaux, 256 valeurs d'octet, 31 marqueurs) sert toutes les modalités (tableau 1). Les segments sont enveloppés dans des délimiteurs de modalité et de canal. Chaque position porte aussi un identifiant de modalité, qui pilote le routeur du codec, et un identifiant de famille d'octets nommant son plan d'octets (18 identifiants). Un flottant x∈[ℓ,u] devient n=2 octets big-endian (équation 1) ; les plages fixes évitent le besoin d'en-têtes, et le sous-échantillonnage éventuel avant quantification est avec perte.
+Le tokenizer hérite de ByT5 (Xue et al., 2022) : un vocabulaire unique de 290 entrées (3 identifiants spéciaux, 256 valeurs d'octet, 31 marqueurs) sert toutes les modalités (tableau 1). Les segments sont enveloppés dans des délimiteurs de modalité et de canal. Chaque position porte aussi un identifiant de modalité, qui pilote le routeur du codec, et un identifiant de famille d'octets nommant son plan d'octets (18 identifiants). Un flottant $x\in[\ell,u]$ devient $n=2$ octets big-endian (équation 1) ; les plages fixes évitent le besoin d'en-têtes, et le sous-échantillonnage éventuel avant quantification est avec perte.
 
-Équation (1) — quantification : q = ⌊clip((x−ℓ)/(u−ℓ), 0, 1)·(256ⁿ−1)⌋ ; bₖ = ⌊q / 256ⁿ⁻¹ᵏ⌋ mod 256.
+Équation (1) — quantification :
+
+$$q=\Big\lfloor \text{clip}\Big(\frac{x-\ell}{u-\ell},\,0,\,1\Big)\,(256^{n}-1)\Big\rfloor,\qquad b_k=\Big\lfloor q/256^{\,n-1-k}\Big\rfloor \bmod 256,$$
 
 **Tableau 1 — Sérialisation des octets par modalité (`kairos/tokenizer.py`) ; le format contrôle suit Furfaro (2024).**
 
@@ -77,15 +81,17 @@ Le tokenizer hérite de ByT5 (Xue et al., 2022) : un vocabulaire unique de 290 e
 
 C'est le choix central du modèle. L'idée est de lire une même phrase à plusieurs niveaux de zoom : sur la figure ci-dessous (`kairos_codec.pdf`), 27 octets sont vus comme 9 groupes de 3 et comme 3 groupes de 9, puis les vues sont fusionnées pour prédire chaque octet. La sérialisation des octets ci-dessus n'a pas de vocabulaire appris. Regrouper des octets en unités plus larges — le rôle du tokenizer subword — est appris à l'intérieur du réseau : le codec se branche après l'embedding des octets, enveloppe un backbone de type Transformer par échelle, et décode à nouveau vers les octets en sortie. Un embedding d'octet et ce codec remplacent donc les tokenizers, embeddings et encodeurs/décodeurs par modalité d'un pipeline multimodal classique. Aucun baseline sans tokenizer ni sans codec n'est encore comparé ; son bénéfice reste à démontrer.
 
-Les embeddings de jeton et de famille sont fusionnés linéairement ; la tête de sortie liée prédit les deux. Le codec (figure `kairos_codec.pdf`) construit S vues avec des tailles de patchs pₛ = strideˢ. Un mixer bas-rang partagé (r = max(8, d/4)) est suivi, par échelle, d'une convolution groupée à pas (depthwise par défaut), ou en mode `patch` d'un seul `Linear` lié. Chaque échelle passe par son propre backbone ou par un backbone partagé, et un routeur envoie chaque modalité vers un sous-ensemble d'échelles. Les échelles décodées sont concaténées puis fusionnées.
+Les embeddings de jeton et de famille sont fusionnés linéairement ; la tête de sortie liée prédit les deux. Le codec (figure ci-dessous) construit $S$ vues avec des tailles de patchs $p_s=\text{stride}^s$. Un mixer bas-rang partagé ($r=\max(8,d/4)$) est suivi, par échelle, d'une convolution groupée à pas (depthwise par défaut), ou en mode `patch` d'un seul `Linear` lié. Chaque échelle passe par son propre backbone ou par un backbone partagé, et un routeur envoie chaque modalité vers un sous-ensemble d'échelles. Les échelles décodées sont concaténées puis fusionnées.
 
-*Figure : `kairos_codec.pdf` — Chaque échelle du codec lit en parallèle la même entrée corrompue (ici stride 3, texte acheminé vers les échelles 1–2). Les octets rouges sont corrompus ; le modèle n'est pas informé desquels. La ligne de sortie est la cible, non une prédiction.*
+![Chaque échelle du codec lit la même entrée corrompue en parallèle](./kairos_codec.png)
+
+**Figure — Chaque échelle du codec lit en parallèle la même entrée corrompue (ici stride 3, texte acheminé vers les échelles 1–2). Les octets rouges sont corrompus ; le modèle n'est pas informé desquels. La ligne de sortie est la cible, non une prédiction.** *(Source : [`kairos_codec.pdf`](./kairos_codec.pdf))*
 
 ### 3.3 LiZAttention2
 
-Chaque couche exécute sur la même entrée une branche d'attention fenêtrée bidirectionnelle et une branche DeltaNet à gating bidirectionnelle, avec des projections Q/K/V/O partagées (`liz2_share_qkv=False` les sépare). Les sorties sont concaténées, normalisées (Zhang & Sennrich, 2019) et projetées de nouveau vers d (algorithme 1).
+Chaque couche exécute sur la même entrée une branche d'attention fenêtrée bidirectionnelle et une branche DeltaNet à gating bidirectionnelle, avec des projections Q/K/V/O partagées (`liz2_share_qkv=False` les sépare). Les sorties sont concaténées, normalisées (Zhang & Sennrich, 2019) et projetées de nouveau vers $d$ (algorithme 1).
 
-**Algorithme 1 — Avant-propagation LiZAttention2 (une couche).** Entrée : x ∈ ℝ^{B×L×d} ; projections partagées W_q, W_k, W_v, W_o.
+**Algorithme 1 — Avant-propagation LiZAttention2 (une couche).** Entrée : $x\in\mathbb{R}^{B\times L\times d}$ ; projections partagées $W_q, W_k, W_v, W_o$.
 1. o^swa ← W_o · BidirWindowAttn(RoPE(W_q x), RoPE(W_k x), W_v x ; w)
 2. Pour dir ∈ {fwd, bwd} :
    - x' ← x si fwd, sinon flip(x) *(inversion le long de l'axe séquence)*
@@ -99,17 +105,19 @@ Chaque couche exécute sur la même entrée une branche d'attention fenêtrée b
 
 L'entrée de chaque couche est un mélange softmax appris entre l'embedding et les sommes antérieures par blocs (Kimi Team, 2026), uniforme à l'initialisation (taille de bloc 1 correspond au DenseNet : Huang et al., 2017). `KairosMoE` hérite de la couche d'experts routés de DeepSeek-V3 (DeepSeek-AI, 2024) — il en modifie seulement l'initialisation des experts ; sans MoE, `KairosFFN` est le MLP de Qwen2 (Qwen Team et al., 2024). Les paramètres actifs valent :
 
-Équation (2) — N_act = N_total − N_expert + N_expert · k/E.
+Équation (2) — paramètres actifs :
+
+$$N_{\text{act}}=N_{\text{total}}-N_{\text{expert}}+N_{\text{expert}}\frac{k}{E},$$
 
 Le gate mémoire est une attention croisée à tête unique et bas-rang qui amorce chaque état DeltaNet depuis une banque laissée par des séquences antérieures (propagation avant uniquement).
 
 ### 3.5 Objectif de débruitage et curriculum
 
-Chaque ligne tire p ~ U(ε, p_max) ; les positions sélectionnées avec probabilité p sont remplacées par des jetons aléatoires, sans indicateur. Le modèle prédit là les octets propres, avec une entropie croisée pondérée par min(c, 1 + α(1/p − 1)). L'autoconditionnement est appliqué à la moitié des lots. Le curriculum va de (p_max, α) = (0,3 ; 0) (MAE) par transition linéaire vers (1 ; 1) (diffusion). Une corruption `<MASK>` explicite est également disponible.
+Chaque ligne tire $p\sim U(\varepsilon,p_{\max})$ ; les positions sélectionnées avec probabilité $p$ sont remplacées par des jetons aléatoires, sans indicateur. Le modèle prédit là les octets propres, avec une entropie croisée pondérée par $\min(c,\,1+\alpha(1/p-1))$. L'autoconditionnement est appliqué à la moitié des lots. Le curriculum va de $(p_{\max},\alpha)=(0{,}3;\,0)$ (MAE) par transition linéaire vers $(1;\,1)$ (diffusion). Une corruption `<MASK>` explicite est également disponible.
 
 ## 4. Protocole expérimental
 
-Trois échelles sont tenues à part (tableau 2). Les ablations lancent `kairos overfit` sur `configs/ablations/` (`kairos==0.4.1.dev46`, `torch==2.14.0`, CPU) : 16 copies d'une phrase de 440 octets coupée à 128 jetons, lot de 4, 600 pas, p_max = 0,3, sans repondération, fenêtre w = 128 (globale à l'échelle la plus fine). *Perte min.* est la plus basse perte d'entraînement par pas. Données d'entraînement et d'évaluation coïncident : cela mesure la vitesse de mémorisation. Les graines sont 0, 1, 2 ou plus ; ± est l'écart-type de l'échantillon.
+Trois échelles sont tenues à part (tableau 2). Les ablations lancent `kairos overfit` sur `configs/ablations/` (`kairos==0.4.1.dev46`, `torch==2.14.0`, CPU) : 16 copies d'une phrase de 440 octets coupée à 128 jetons, lot de 4, 600 pas, $p_{\max}=0{,}3$, sans repondération, fenêtre $w=128$ (globale à l'échelle la plus fine). *Perte min.* est la plus basse perte d'entraînement par pas. Données d'entraînement et d'évaluation coïncident : cela mesure la vitesse de mémorisation. Les graines sont 0, 1, 2 ou plus ; ± est l'écart-type de l'échantillon.
 
 **Tableau 2 — Les trois échelles.** Les résultats d'ablation ne se transfèrent pas automatiquement à la configuration du notebook (`notebook/kairos_pretraining.py`) ; la cible n'a jamais été instanciée.
 
@@ -206,11 +214,15 @@ Un facteur grossier est plus facile en partie parce qu'il retient moins : sur ce
 | Lidar | 4 | 605 | 0,81 | 0,58 | presque |
 | Vidéo | 4 | 320 | 0,06 | 0,28 | oui |
 
-*Figure : `fig_overfit_heatmap.pdf` — À longueur égale (droite) presque tous les facteurs sont mémorisés, contrairement à pleine longueur (gauche). Une graine. Le pic du facteur vidéo 6 au pas 150 est une divergence transitoire.*
+![À longueur égale presque tous les facteurs sont mémorisés](./fig_overfit_heatmap.png)
+
+**Figure — À longueur égale (droite) presque tous les facteurs sont mémorisés, contrairement à pleine longueur (gauche). Une graine. Le pic du facteur vidéo 6 au pas 150 est une divergence transitoire.** *(Source : [`fig_overfit_heatmap.pdf`](./fig_overfit_heatmap.pdf))*
 
 **Plus d'exemples.** La mémorisation ralentit quand le nombre de lignes par modalité augmente (figure `fig_memorization_scaling.pdf`, tableau 16). Seule, une ligne descend sous 0,14 ; deux lignes partageant une fenêtre apprennent plus lentement, et quatre fois les pas referment l'écart (tableau 8). Le nombre de lignes et celui des modalités ne sont pas encore séparés.
 
-*Figure : `fig_memorization_scaling.pdf` — Plus de lignes par modalité signifie une mémorisation plus lente à passes égales (une graine ; pointillés : ln 290).*
+![Plus de lignes par modalité : mémorisation plus lente](./fig_memorization_scaling.png)
+
+**Figure — Plus de lignes par modalité signifie une mémorisation plus lente à passes égales (une graine ; pointillés : $\ln 290$).** *(Source : [`fig_memorization_scaling.pdf`](./fig_memorization_scaling.pdf))*
 
 **Tableau 8 — Le partage d'une fenêtre ralentit la mémorisation, et davantage de passes la rattrapent (environ 128 jetons par ligne, lot de 1).**
 
@@ -246,17 +258,23 @@ Le pilote prépare l'entraînement sur les jeux complets : la perte bouge-t-elle
 
 **Pilotes GPU.** Deux exécutions de 1 764 pas sur une RTX 5060 Ti (lot de 32, une graine chacune) comparent le diffusion pur au curriculum (figure `fig_pilots`). Le diffusion pur finit plus bas en CE tenu à part (3,97 contre 4,19), principalement via l'image ; donc l'exécution complète n'utilise que du diffusion (`configs/pretrain_full.yaml`). À environ 1,2 s par pas, une epoch (27 582 pas) prend environ neuf heures.
 
-*Figure : `fig_pilot_train_loss.pdf` et `fig_pilot_eval.pdf` (en haut), `fig_pilot_modality_ce.pdf` (en bas) — Le curriculum n'apporte aucun bénéfice et coûte environ un nat sur l'image. Haut : perte d'entraînement et d'évaluation (dépendante de l'étape pour le curriculum). Bas : CE tenu à part par modalité.*
+![Perte d'entraînement du pilote](./fig_pilot_train_loss.png)
+
+![Évaluation du pilote](./fig_pilot_eval.png)
+
+![CE tenue à part par modalité](./fig_pilot_modality_ce.png)
+
+**Figure — Le curriculum n'apporte aucun bénéfice et coûte environ un nat sur l'image. Haut : perte d'entraînement et d'évaluation (dépendante de l'étape pour le curriculum). Bas : CE tenue à part par modalité.** *(Sources : [`fig_pilot_train_loss.pdf`](./fig_pilot_train_loss.pdf), [`fig_pilot_eval.pdf`](./fig_pilot_eval.pdf), [`fig_pilot_modality_ce.pdf`](./fig_pilot_modality_ce.pdf))*
 
 **Facteurs d'échelle.** Dans une grille à longueur égale de 50 pas, chaque gain sur le plancher unigramme est négatif ; aucun facteur ne peut donc encore être choisi (tableau 17).
 
 ## 6. Discussion
 
-**Dimensionnement calculatoire de la cible.** C'est un exercice de conception (Williams, Waterman & Patterson, 2009), pas une mesure. L'entraînement coûte 6·N_act·D = 4,5×10¹⁸ FLOPs pour D = 30 Md de jetons (Kaplan et al., 2020), avec D/N_act = 1 200, bien en dessous de Pythia-14M (Biderman et al., 2023). Appliquer Chinchilla (Hoffmann et al., 2022) ou les lois d'échelle MoE (Ludziejewski et al., 2025 ; Abnar et al., 2025) à 25 M de paramètres actifs serait une extrapolation. Un micro-lot touche presque tous les experts ; le plus petit atteignant le point de crête I* (bf16) vérifie :
+**Dimensionnement calculatoire de la cible.** C'est un exercice de conception (Williams, Waterman & Patterson, 2009), pas une mesure. L'entraînement coûte $6N_{\text{act}}D=4{,}5\times10^{18}$ FLOPs pour $D=30$ Md de jetons (Kaplan et al., 2020), avec $D/N_{\text{act}}=1\,200$, bien en dessous de Pythia-14M (Biderman et al., 2023). Appliquer Chinchilla (Hoffmann et al., 2022) ou les lois d'échelle MoE (Ludziejewski et al., 2025 ; Abnar et al., 2025) à 25 M de paramètres actifs serait une extrapolation. Un micro-lot touche presque tous les experts ; le plus petit atteignant le point de crête I* (bf16) vérifie :
 
 Équation (3) — T_min = (N_total / N_act) · I*.
 
-Avec les chiffres des fournisseurs (NVIDIA, 2018 ; NVIDIA, 2020 ; NVIDIA, 2022), cela donne 1,6 k–2,4 k jetons (T4, A100, H100) contre 200–300 pour un modèle dense : la creux n'est pas gratuit sur du matériel limité en mémoire. Seul le trafic de poids est compté (`scripts/experiments/roofline.py`).
+Avec les chiffres des fournisseurs (NVIDIA, 2018 ; NVIDIA, 2020 ; NVIDIA, 2022), cela donne $T_{\min}\approx$ 1,6 k–2,4 k jetons (T4, A100, H100) contre 200–300 pour un modèle dense : la creux n'est pas gratuit sur du matériel limité en mémoire. Seul le trafic de poids est compté (`scripts/experiments/roofline.py`).
 
 **Vers un modèle fondationnel.** Aucun résultat ici ne soutient la généralisation. L'hypothèse est que le débruitage augmente les données par de nombreuses corruptions : les modèles de langage à diffusion peuvent mieux exploiter du texte répété que les autorégressifs (Prabhudesai et al., 2025 ; Ni et al., 2025), même si la cause peut être le masquage aléatoire lui-même (Gao et al., 2025). Ces résultats concernent du texte à plus grande échelle.
 
