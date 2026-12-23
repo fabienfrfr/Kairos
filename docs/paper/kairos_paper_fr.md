@@ -15,7 +15,7 @@ Décembre 2026
 
 **Méthodes.** Tests de mémorisation semés sur une phrase répétée (2–8 M de paramètres), puis, sur des lignes réelles (3,8 M de paramètres), mémorisation d'un exemple par modalité et un bref pilote d'entraînement multimodal.
 
-**Résultats.** Les variantes du codec, qui diffèrent aussi par leur taille, produisent les écarts les plus importants : après 600 pas, la perte minimale moyenne passe de 0,017 (patch, 4,9 M de paramètres) à 0,273 (convolution depthwise, 2,0 M). L'attention hybride n'est pas séparablesse de l'attention fenêtrée seule. Des exemples courts de chaque modalité peuvent être mémorisés (à l'exception de l'audio à un facteur d'échelle près). Dans le pilote, les lignes non vues restent proches d'un prédicteur unigramme.
+**Résultats.** Les variantes du codec, qui diffèrent aussi par leur taille, produisent les écarts les plus importants : après 600 pas, la perte minimale moyenne passe de 0,017 (patch, 4,9 M de paramètres) à 0,273 (convolution depthwise, 2,0 M). L'attention hybride n'est pas séparable de l'attention fenêtrée seule. Des exemples courts de chaque modalité peuvent être mémorisés (à l'exception de l'audio à un facteur d'échelle près). Dans le pilote, les lignes non vues restent proches d'un prédicteur unigramme.
 
 **Conclusions.** L'implémentation optimise. Ces vérifications ne montrent ni généralisation ni supériorité sur les modèles basés sur des tokenizers ; le dimensionnement 200 M/25 M est analytique.
 
@@ -27,7 +27,7 @@ Décembre 2026
 
 ## 1. Introduction
 
-Les petits modèles de langage (Liu et al., 2024 ; Allal et al., 2025 ; Gemma Team, 2025) sont souvent entraînés bien au-delà du ratio Chinchilla (Hoffmann et al., 2022) pour réduire le coût d'inférence. Lorsque l'entraînement se déroule sur une seule machine locale, le coût d'entraînement compte aussi. Kairos combine trois leviers d'efficience : un mélange de séquence sous-quadratique, par attention fenêtrée (Beltagy et al., 2020 ; Jiang et al., 2023), modèles à espace d'états (Gu & Dao, 2023) et règle du delta (Yang et al., 2024a, 2024b) ; des MoE creux (Shazeer et al., 2017 ; Fedus et al., 2022 ; Dai et al., 2024 ; DeepSeek-AI, 2024) ; et un diffusion discrète (Austin et al., 2021 ; Lou, Meng & Ermon, 2023 ; Sahoo et al., 2024 ; Nie et al., 2025), qui généralise le modélisation masquée (Devlin et al., 2019). Il abandonne également le tokenizer subword (Xue et al., 2022 ; Yu et al., 2023 ; Pagnoni et al., 2024), étendant à six modalités une idée explorée d'abord sur deux (Furfaro, 2024).
+Les petits modèles de langage (Liu et al., 2024 ; Allal et al., 2025 ; Gemma Team, 2025) sont souvent entraînés bien au-delà du ratio Chinchilla (Hoffmann et al., 2022) pour réduire le coût d'inférence. Lorsque l'entraînement se déroule sur une seule machine locale, le coût d'entraînement compte aussi. Kairos combine trois leviers d'efficience : un mélange de séquence sous-quadratique, par attention fenêtrée (Beltagy et al., 2020 ; Jiang et al., 2023), modèles à espace d'états (Gu & Dao, 2023) et règle du delta (Yang et al., 2024a, 2024b) ; des MoE creux (Shazeer et al., 2017 ; Fedus et al., 2022 ; Dai et al., 2024 ; DeepSeek-AI, 2024) ; et une diffusion discrète (Austin et al., 2021 ; Lou, Meng & Ermon, 2023 ; Sahoo et al., 2024 ; Nie et al., 2025), qui généralise la modélisation masquée (Devlin et al., 2019). Il abandonne également le tokenizer subword (Xue et al., 2022 ; Yu et al., 2023 ; Pagnoni et al., 2024), étendant à six modalités une idée explorée d'abord sur deux (Furfaro, 2024).
 
 **Question de recherche :** cette combinaison peut-elle conduire la perte de débruitage d'une chaîne d'octets fixe vers près de zéro, et quels choix de conception changent sa vitesse ? La mémorisation est nécessaire, non suffisante.
 
@@ -77,9 +77,9 @@ $$q=\Big\lfloor \text{clip}\Big(\frac{x-\ell}{u-\ell},\,0,\,1\Big)\,(256^{n}-1)\
 | Lidar | (x, y, z, intensité), 2 octets chacun | `<PTSEP>` tous les 32 points | 8 |
 | Contrôle | action et état, 2 octets chacun, entrelacés | `<OBS>` pour l'état seul | 4 |
 
-### 3.2 PyramidalCodec : un enveloppeur autour de backbones parallèles
+### 3.2 PyramidalCodec : une architecture autour de backbones parallèles
 
-C'est le choix central du modèle. L'idée est de lire une même phrase à plusieurs niveaux de zoom : sur la figure ci-dessous (`kairos_codec.pdf`), 27 octets sont vus comme 9 groupes de 3 et comme 3 groupes de 9, puis les vues sont fusionnées pour prédire chaque octet. La sérialisation des octets ci-dessus n'a pas de vocabulaire appris. Regrouper des octets en unités plus larges — le rôle du tokenizer subword — est appris à l'intérieur du réseau : le codec se branche après l'embedding des octets, enveloppe un backbone de type Transformer par échelle, et décode à nouveau vers les octets en sortie. Un embedding d'octet et ce codec remplacent donc les tokenizers, embeddings et encodeurs/décodeurs par modalité d'un pipeline multimodal classique. Aucun baseline sans tokenizer ni sans codec n'est encore comparé ; son bénéfice reste à démontrer.
+L'approche principale est la suivante : lire la même séquence à plusieurs niveaux d'échelle — sur le schéma (`kairos_codec.pdf`), 27 octets sont lus comme 9 groupes de 3 et comme 3 groupes de 9, puis les vues sont fusionnées pour prédire chaque octet. La sérialisation des octets ci-dessus n'a pas de vocabulaire appris : regrouper des octets en unités plus grandes (le rôle du tokenizer subword) est appris à l'intérieur du réseau — le codec se branche après l'embedding d'octet, enveloppe un backbone Transformer par échelle et décode à nouveau vers les octets en sortie. Un embedding d'octet et ce codec remplacent donc les tokenizers, embeddings et encodeurs/décodeurs par modalité d'un pipeline multimodal classique. Aucun baseline sans tokenizer ni sans codec n'est encore comparé ; son bénéfice reste à démontrer. La perte du codec est la seule variable comparée dans le tableau 3. L'idée est de lire une même phrase à plusieurs niveaux de zoom : sur la figure ci-dessous (`kairos_codec.pdf`), 27 octets sont vus comme 9 groupes de 3 et comme 3 groupes de 9, puis les vues sont fusionnées pour prédire chaque octet. La sérialisation des octets ci-dessus n'a pas de vocabulaire appris. Regrouper des octets en unités plus larges — le rôle du tokenizer subword — est appris à l'intérieur du réseau : le codec se branche après l'embedding des octets, enveloppe un backbone de type Transformer par échelle, et décode à nouveau vers les octets en sortie. Un embedding d'octet et ce codec remplacent donc les tokenizers, embeddings et encodeurs/décodeurs par modalité d'un pipeline multimodal classique. Aucun baseline sans tokenizer ni sans codec n'est encore comparé ; son bénéfice reste à démontrer.
 
 Les embeddings de jeton et de famille sont fusionnés linéairement ; la tête de sortie liée prédit les deux. Le codec (figure ci-dessous) construit $S$ vues avec des tailles de patchs $p_s=\text{stride}^s$. Un mixer bas-rang partagé ($r=\max(8,d/4)$) est suivi, par échelle, d'une convolution groupée à pas (depthwise par défaut), ou en mode `patch` d'un seul `Linear` lié. Chaque échelle passe par son propre backbone ou par un backbone partagé, et un routeur envoie chaque modalité vers un sous-ensemble d'échelles. Les échelles décodées sont concaténées puis fusionnées.
 
@@ -92,14 +92,14 @@ Les embeddings de jeton et de famille sont fusionnés linéairement ; la tête d
 Chaque couche exécute sur la même entrée une branche d'attention fenêtrée bidirectionnelle et une branche DeltaNet à gating bidirectionnelle, avec des projections Q/K/V/O partagées (`liz2_share_qkv=False` les sépare). Les sorties sont concaténées, normalisées (Zhang & Sennrich, 2019) et projetées de nouveau vers $d$ (algorithme 1).
 
 **Algorithme 1 — Avant-propagation LiZAttention2 (une couche).** Entrée : $x\in\mathbb{R}^{B\times L\times d}$ ; projections partagées $W_q, W_k, W_v, W_o$.
-1. o^swa ← W_o · BidirWindowAttn(RoPE(W_q x), RoPE(W_k x), W_v x ; w)
-2. Pour dir ∈ {fwd, bwd} :
-   - x' ← x si fwd, sinon flip(x) *(inversion le long de l'axe séquence)*
-   - (q, k, v) ← SiLU · DepthwiseCausalConv([W_q x' ; W_k x' ; E_v W_v x']) *(E_v : expansion des valeurs)*
-   - β ← σ(W_β x') ; g ← −exp(A_log) · softplus(W_a x' + b_dt) *(par tête)*
-   - o^dir ← GatedDeltaRule(q, k, v ; g, β) ⊙ SiLU(W_g x') *(q, k normalisés L2)*
-3. o^Δ ← W_o · W_lr · RMSNorm([o^fwd ; flip(o^bwd)])
-4. Retourner W_mix · RMSNorm([o^swa ; o^Δ]) *(2d → d)*
+1. $o^{\mathrm{swa}} \leftarrow W_o\,\mathrm{BidirWindowAttn}(\mathrm{RoPE}(W_q x),\ \mathrm{RoPE}(W_k x),\ W_v x;\ w)$
+2. Pour $\mathrm{dir}\in\{\mathrm{fwd},\ \mathrm{bwd}\}$ :
+   - $x' \leftarrow x$ si fwd, sinon $\mathrm{flip}(x)$ *(inversion le long de l'axe séquence)*
+   - $(q, k, v) \leftarrow \mathrm{SiLU}\cdot\mathrm{DepthwiseCausalConv}([W_q x';\ W_k x';\ E_v W_v x'])$ *($E_v$ : expansion des valeurs)*
+   - $\beta \leftarrow \sigma(W_\beta x')$ ; $g \leftarrow -\exp(A_{\log})\cdot\mathrm{softplus}(W_a x' + b_{dt})$ *(par tête)*
+   - $o^{\mathrm{dir}} \leftarrow \mathrm{GatedDeltaRule}(q, k, v;\ g, \beta)\odot\mathrm{SiLU}(W_g x')$ *($q$, $k$ normalisés L2)*
+3. $o^{\Delta} \leftarrow W_o\, W_{\mathrm{lr}}\,\mathrm{RMSNorm}([o^{\mathrm{fwd}};\ \mathrm{flip}(o^{\mathrm{bwd}})])$
+4. Retourner $W_{\mathrm{mix}}\,\mathrm{RMSNorm}([o^{\mathrm{swa}};\ o^{\Delta}])$ *($2d \to d$)*
 
 ### 3.4 Block-AttnRes, MoE creux et gate mémoire
 
@@ -137,7 +137,7 @@ Trois échelles sont tenues à part (tableau 2). Les ablations lancent `kairos o
 
 ## 5. Résultats
 
-Les résultats répondent à quatre questions en ordre : quels choix de conception comptent (§5.1, §5.2), un effet clair peut-il être cru (§5.3), les données réelles peuvent-elles être mémorisées (§5.4), et que se passe-t-il lors d'un premier entraînement multimodal (§5.5).
+Les résultats répondent dans l'ordre à quatre questions : quels choix de conception comptent (§5.1, §5.2), un effet clair peut-il être cru (§5.3), les données réelles peuvent-elles être mémorisées (§5.4), et que se passe-t-il lors d'un premier entraînement multimodal (§5.5).
 
 ### 5.1 Codec et attention
 
@@ -256,7 +256,7 @@ Le pilote prépare l'entraînement sur les jeux complets : la perte bouge-t-elle
 | Lidar | 2,91 (2,90–2,93) | 2,99 (2,98–3,01) | 2,91 | 2,88 |
 | Contrôle | 5,62 (5,60–5,63) | 5,64 (5,63–5,65) | 5,55 | 5,51 |
 
-**Pilotes GPU.** Deux exécutions de 1 764 pas sur une RTX 5060 Ti (lot de 32, une graine chacune) comparent le diffusion pur au curriculum (figure `fig_pilots`). Le diffusion pur finit plus bas en CE tenu à part (3,97 contre 4,19), principalement via l'image ; donc l'exécution complète n'utilise que du diffusion (`configs/pretrain_full.yaml`). À environ 1,2 s par pas, une epoch (27 582 pas) prend environ neuf heures.
+**Pilotes GPU.** Deux exécutions de 1 764 pas sur une RTX 5060 Ti (lot de 32, une graine chacune) comparent la diffusion pure au curriculum (figure `fig_pilots`). La diffusion pure finit plus bas en CE tenu à part (3,97 contre 4,19), principalement via l'image ; donc l'exécution complète n'utilise que de la diffusion (`configs/pretrain_full.yaml`). À environ 1,2 s par pas, une epoch (27 582 pas) prend environ neuf heures.
 
 ![Perte d'entraînement du pilote](./fig_pilot_train_loss.png)
 
@@ -270,11 +270,11 @@ Le pilote prépare l'entraînement sur les jeux complets : la perte bouge-t-elle
 
 ## 6. Discussion
 
-**Dimensionnement calculatoire de la cible.** C'est un exercice de conception (Williams, Waterman & Patterson, 2009), pas une mesure. L'entraînement coûte $6N_{\text{act}}D=4{,}5\times10^{18}$ FLOPs pour $D=30$ Md de jetons (Kaplan et al., 2020), avec $D/N_{\text{act}}=1\,200$, bien en dessous de Pythia-14M (Biderman et al., 2023). Appliquer Chinchilla (Hoffmann et al., 2022) ou les lois d'échelle MoE (Ludziejewski et al., 2025 ; Abnar et al., 2025) à 25 M de paramètres actifs serait une extrapolation. Un micro-lot touche presque tous les experts ; le plus petit atteignant le point de crête I* (bf16) vérifie :
+**Dimensionnement calculatoire de la cible.** C'est un exercice de conception (Williams, Waterman & Patterson, 2009), pas une mesure. L'entraînement coûte $6N_{\text{act}}D=4{,}5\times10^{18}$ FLOPs pour $D=30$ Md de jetons (Kaplan et al., 2020), avec $D/N_{\text{act}}=1\,200$, bien en dessous de Pythia-14M (Biderman et al., 2023). Appliquer Chinchilla (Hoffmann et al., 2022) ou les lois d'échelle MoE (Ludziejewski et al., 2025 ; Abnar et al., 2025) à 25 M de paramètres actifs serait une extrapolation. Un micro-lot touche presque tous les experts ; le plus petit atteignant le point de crête $\mathcal{I}^{\ast}$ (bf16) vérifie :
 
-Équation (3) — T_min = (N_total / N_act) · I*.
+Équation (3) — $T_{\min} = \dfrac{N_{\text{total}}}{N_{\text{act}}}\,\mathcal{I}^{\ast}$.
 
-Avec les chiffres des fournisseurs (NVIDIA, 2018 ; NVIDIA, 2020 ; NVIDIA, 2022), cela donne $T_{\min}\approx$ 1,6 k–2,4 k jetons (T4, A100, H100) contre 200–300 pour un modèle dense : la creux n'est pas gratuit sur du matériel limité en mémoire. Seul le trafic de poids est compté (`scripts/experiments/roofline.py`).
+Avec les chiffres des fournisseurs (NVIDIA, 2018 ; NVIDIA, 2020 ; NVIDIA, 2022), cela donne $T_{\min}\approx$ 1,6 k–2,4 k jetons (T4, A100, H100) contre 200–300 pour un modèle dense : la sparsité n'est pas gratuite sur du matériel limité en mémoire. Seul le trafic de poids est compté (`scripts/experiments/roofline.py`).
 
 **Vers un modèle fondationnel.** Aucun résultat ici ne soutient la généralisation. L'hypothèse est que le débruitage augmente les données par de nombreuses corruptions : les modèles de langage à diffusion peuvent mieux exploiter du texte répété que les autorégressifs (Prabhudesai et al., 2025 ; Ni et al., 2025), même si la cause peut être le masquage aléatoire lui-même (Gao et al., 2025). Ces résultats concernent du texte à plus grande échelle.
 
@@ -296,40 +296,40 @@ Le code, les configurations et les logs sont dans le dépôt. Ablations : `kairo
 
 Codec (algorithme 2), agrégation résiduelle (algorithme 3), gate mémoire (algorithme 4) et pas d'entraînement (algorithme 5).
 
-**Algorithme 2 — PyramidalCodec, mode « conv » : encoder, backbone par échelle, décoder.** Entrée : x ∈ ℝ^{B×L×d} ; tailles de patchs p₁,…,p_S ; backbones f₁,…,f_S.
-1. h ← Mixer_pre(x) *(mélange de canaux partagé, calculé une fois)*
-2. Pour s = 1 à S :
-   - h_s ← GroupedConv1d(PadToMultiple(h, p_s) ; noyau = pas = p_s)
-   - z_s ← Mixer_s(h_s) *(⌈L/p_s⌉ positions)*
-   - z̃_s ← f_s(z_s) *(positions actives seules, choisies par le routeur d'échelles)*
-   - u_s ← Trim_L(Mixer'_s(ConvTranspose1d(z̃_s)))
-3. Retourner Linear_{Sd→d}(RMSNorm(concat(u₁,…,u_S)))
+**Algorithme 2 — PyramidalCodec, mode « conv » : encoder, backbone par échelle, décoder.** Entrée : $x\in\mathbb{R}^{B\times L\times d}$ ; tailles de patchs $p_1,\ldots,p_S$ ; backbones $f_1,\ldots,f_S$.
+1. $h \leftarrow \mathrm{Mixer}_{\mathrm{pre}}(x)$ *(mélange de canaux partagé, calculé une fois)*
+2. Pour $s=1$ à $S$ :
+   - $h_s \leftarrow \mathrm{GroupedConv1d}(\mathrm{PadToMultiple}(h, p_s);\ \mathrm{kernel}=\mathrm{stride}=p_s)$
+   - $z_s \leftarrow \mathrm{Mixer}_s(h_s)$ *($\lceil L/p_s\rceil$ positions)*
+   - $\tilde z_s \leftarrow f_s(z_s)$ *(positions actives seules, choisies par le routeur d'échelles)*
+   - $u_s \leftarrow \mathrm{Trim}_L(\mathrm{Mixer}'_s(\mathrm{ConvTranspose1d}(\tilde z_s)))$
+3. Retourner $\mathrm{Linear}_{Sd\to d}(\mathrm{RMSNorm}(\mathrm{concat}(u_1,\ldots,u_S)))$
 
-**Algorithme 3 — Avant-propagation Block-AttnRes (backbone).** Entrée : embedding x₀ ; couches f₁,…,f_L ; taille de bloc S ; poids appris w_i ∈ ℝ^d par agrégateur.
-1. complétées ← [] ; partielles ← None ; compteur ← 0
-2. Pour i = 1 à L :
-   - sources ← [x₀] ∪ complétées ∪ ({partielles} si non None)
-   - V ← stack(sources) ; K ← RMSNorm(V)
-   - h ← Σ_{sources} softmax(w_iᵀ K) · V *(softmax sur les sources)*
-   - x_i ← f_i(h)
-   - partielles ← x_i si partielles est None sinon partielles + x_i ; compteur += 1
-   - Si compteur = S : complétées.append(partielles) ; partielles ← None ; compteur ← 0
-3. Retourner RMSNorm(x_L)
+**Algorithme 3 — Avant-propagation Block-AttnRes (backbone).** Entrée : embedding $x_0$ ; couches $f_1,\dots,f_L$ ; taille de bloc $S$ ; poids appris $w_i\in\mathbb{R}^d$ par agrégateur.
+1. $\mathrm{completed}\leftarrow[\ ]$ ; $\mathrm{partial}\leftarrow\mathrm{None}$ ; $\mathrm{count}\leftarrow 0$
+2. Pour $i=1,\dots,L$ :
+   - $\mathrm{sources}\leftarrow[x_0]\cup\mathrm{completed}\cup(\{\mathrm{partial}\}\ \text{si non None})$
+   - $V\leftarrow\mathrm{stack}(\mathrm{sources})$ ; $K\leftarrow\mathrm{RMSNorm}(V)$
+   - $h\leftarrow\sum_{\mathrm{sources}}\mathrm{softmax}(w_i^{\top}K)\cdot V$ *(softmax sur les sources)*
+   - $x_i \leftarrow f_i(h)$
+   - $\mathrm{partial}\leftarrow x_i$ si partial est None sinon $\mathrm{partial}+x_i$ ; $\mathrm{count}\mathrel{+}=1$
+   - Si $\mathrm{count}=S$ : $\mathrm{completed.append}(\mathrm{partial})$ ; $\mathrm{partial}\leftarrow\mathrm{None}$ ; $\mathrm{count}\leftarrow 0$
+3. Retourner $\mathrm{RMSNorm}(x_L)$
 
-**Algorithme 4 — Gate mémoire, appliqué par (échelle, couche DeltaNet).** Entrée : état nul s₀ ∈ ℝ^{B×D} ; banque M ∈ ℝ^{n×D} d'états antérieurs aplatis.
-1. Si n = 0 : retourner s₀. Sinon si n = 1 : retourner M₁ diffusé sur B lignes.
-2. q ← Linear_{D→r'}(s₀) ; K ← [q ; Linear_{D→r'}(M)]
-3. o ← MultiheadAttention(h=1)(q, K, K)
-4. Retourner Linear_{r'→D}(o)
+**Algorithme 4 — Gate mémoire, appliqué par (échelle, couche DeltaNet).** Entrée : état nul $s_0\in\mathbb{R}^{B\times D}$ ; banque $M\in\mathbb{R}^{n\times D}$ d'états antérieurs aplatis.
+1. Si $n=0$ : retourner $s_0$. Sinon si $n=1$ : retourner $M_1$ diffusé sur $B$ lignes.
+2. $q \leftarrow \mathrm{Linear}_{D\to r'}(s_0)$ ; $K \leftarrow [q;\ \mathrm{Linear}_{D\to r'}(M)]$
+3. $o \leftarrow \mathrm{MultiheadAttention}_{h=1}(q, K, K)$
+4. Retourner $\mathrm{Linear}_{r'\to D}(o)$
 
-**Algorithme 5 — Pas d'entraînement de débruitage (`compute_loss`).** Entrée : lot x₀, longueurs de prompt, masque de remplissage ; valeurs de planning (p_max^{(t)}, α^{(t)}) ; pliage c.
-1. p_b ← ε + (p_max^{(t)} − ε) · u_b, avec u_b ~ U(0,1) *(un taux par ligne)*
-2. m ← Bernoulli(p_b) restreint aux positions non-prompt et non-remplissage
-3. x_t ← x₀ avec x_t[m] ← jetons tirés uniformément dans le vocabulaire
-4. Si u < 0,5 (u ~ U(0,1)) : ŷ ← stopgrad(model(x_t)) ; ajouter softmax(ŷ)E aux embeddings
-5. logits ← model(x_t, logits_mask=m) *(ne projeter que les positions masquées)*
-6. ℓ_i ← CE(logits_i, x_{0,i}) · min(c, 1 + α^{(t)}(1/p_{b(i)} − 1))
-7. Retourner mean_i ℓ_i *(+ CE famille d'octets quand les identifiants de famille sont présents)*
+**Algorithme 5 — Pas d'entraînement de débruitage (`compute_loss`).** Entrée : lot $x_0$, longueurs de prompt, masque de remplissage ; valeurs de planning $(p_{\max}^{(t)}, \alpha^{(t)})$ ; pliage $c$.
+1. $p_b \leftarrow \epsilon + (p_{\max}^{(t)}-\epsilon)\,u_b$, avec $u_b\sim U(0,1)$ *(un taux par ligne)*
+2. $m \leftarrow \mathrm{Bernoulli}(p_b)$ restreint aux positions non-prompt et non-remplissage
+3. $x_t \leftarrow x_0$ avec $x_t[m] \leftarrow$ jetons tirés uniformément dans le vocabulaire
+4. Si $u<0{,}5$, $u\sim U(0,1)$ : $\hat y \leftarrow \mathrm{stopgrad}(\mathrm{model}(x_t))$ ; ajouter $\mathrm{softmax}(\hat y)E$ aux embeddings
+5. $\mathrm{logits} \leftarrow \mathrm{model}(x_t,\ \mathrm{logits\_mask}=m)$ *(ne projeter que les positions masquées)*
+6. $\ell_i \leftarrow \mathrm{CE}(\mathrm{logits}_i, x_{0,i})\cdot\min(c,\ 1+\alpha^{(t)}(1/p_{b(i)}-1))$
+7. Retourner $\mathrm{mean}_i\,\ell_i$ *(+ CE famille d'octets quand les identifiants de famille sont présents)*
 
 ## Appendice B — Objectif d'entraînement et optimiseur
 
@@ -349,7 +349,7 @@ Protocole : 1 800 pas sur une phrase, quatre graines appariées, taux d'apprenti
 
 **Tableau 11 (annexe B) — Chaque différence appariée est plus petite que son écart-type (1 800 pas ; `docs/experiments/training_algorithms.md`).**
 
-| Bras | Graines | CE de référence (moyenne ± écart-type) | Difference appariée à AdamW |
+| Bras | Graines | CE de référence (moyenne ± écart-type) | Différence appariée à AdamW |
 |---|---|---|---|
 | AdamW | 4 | 0,082 ± 0,106 | — |
 | AdamW (betas 0,9/0,95, decay 0,1, warmup) | 4 | 0,052 ± 0,065 | −0,030 ± 0,105 (inférieur sur 3/4) |
