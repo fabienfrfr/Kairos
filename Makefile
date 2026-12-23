@@ -138,6 +138,17 @@ clean: ## Remove python caches and temporary files
 	@# Remove legacy VS Code Snap environment injections that break devpod/devbox sessions
 	-sed -i '/snap\/code/d' ~/.profile ~/.bashrc ~/.bash_aliases 2>/dev/null
 
+opencode-migrate: ## Migrate OpenCode data from Codium snap (any revision), patch bwrap wrapper, restart service
+	@CODIUM=$$(find $$HOME/snap/codium -maxdepth 1 -type d -name '[0-9]*' 2>/dev/null | sort -n | tail -1); \
+	if [ -z "$$CODIUM" ]; then echo "No Codium snap found in $$HOME/snap/codium"; exit 1; fi; \
+	echo "Found Codium data: $$CODIUM/.local/share/opencode"; \
+	rm -rf $$HOME/opencode-backup; \
+	cp -r $$HOME/.local/share/opencode $$HOME/opencode-backup; \
+	cp "$$CODIUM/.local/share/opencode/"opencode.db* $$HOME/.local/share/opencode/; \
+	grep -q 'export XDG_DATA_HOME=' /usr/local/bin/opencode || \
+		sudo sed -i '/^set -euo pipefail$$/a\export XDG_DATA_HOME="$$HOME/.local/share"' /usr/local/bin/opencode; \
+	opencode service restart
+
 
 #  Automatically collect all targets with descriptions for .PHONY
 ALL_TARGETS := $(shell grep -E '^[a-zA-Z_-]+:.*?##' $(MAKEFILE_LIST) | cut -d: -f1)
