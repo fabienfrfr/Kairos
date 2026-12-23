@@ -1,108 +1,44 @@
-# Planned Experiments
+# Planned experiments
 
-All items below have been run. Results are in `ablations_codec_attention.md` (§1-10).
-Kept here as the historical record of what was planned and why, and as templates for
-future sweeps.
+Only what is still open lives here; done work stays in its own logs (`ablations_codec_attention.md`,
+`training_algorithms.md`, `flow_matching.md`, `results/`). Dates below are commit dates from git.
 
-1. Seed robustness (3 seeds x 5 configs) - done, §1.
-2. Depth sweep (`n_layers` 1/2/4/8) - done, §2 (`n_layers=8` at reduced steps).
-3. MoE routing top-1 vs top-2 - done, §3.
-4. `mask_reweight_clip` sensitivity - done, §4.
-5. Attention window (`attnres_block_size`) - done, §5 (required `n_layers=4`, not the
-   original 1-layer baseline - see note there).
-6. Codec scales (`num_scales`) - done, §6.
-7. Attention: shared vs. separate QKV, DeltaNet alone - done, §7.
-8. Memory gate (`KairosMemoryGate`) - done, §10 (via `pipe.train()`, inconclusive at the
-   step budget used).
-9. Sequence length (`max_len`) - done, §8.
-10. Batch size - done, §9.
+## Done, previous paper version
 
-Added after the v1 draft (seeded, reproducible; see `README.md` in this folder):
+- Single-run sweeps §1–§10 of `ablations_codec_attention.md`: October–November 2026 (unseeded — the seed only chose
+  the subset; §12 of Nov 25 replaces §1 and the 600-step row of §7).
+- Seeded re-measurements (§12–§13), flow-matching arms (§11, evaluated Nov 18, re-run seeded Nov 25) and
+  `training_algorithms.md`: since Nov 25, 2026. Current baseline for new runs.
+- Readiness on real rows and learning curves (`pretraining_readiness.md`): Nov 27 – Dec 2, 2026. Superseded the
+  synthetic-row checks; not part of v1/v2 tables except the readiness figure.
 
-13. Seeded re-measurement of §1 and the 600-step row of §7 - done, `ablations_codec_attention.md` §12.
-14. Training objective: `1/p` weight, plain CE, linear and cubic path, on memorization and on unseen passages - done, §11.
-15. Curriculum against none - done, §13.
-16. Objective, held-out and curriculum repeated at the tuned rate 8e-3 - done, §11c and §13.
-17. Training algorithm: optimizer (AdamW, tuned AdamW, Muon hybrid) and noise sampling (stratified, antithetic), with
-    a learning-rate sweep - done, `training_algorithms.md`.
+## New (Dec 2026): single-scale direct stride sweep — overfit test
 
-## Still open
+Overfit test on the existing harness, no new code: same one-sentence memorization setup as `ablations_codec_attention.md`
+§12 (`kairos overfit configs/ablations/<name>.yaml --steps 600 --mask-p-max 0.3 --no-mask-reweight --seed N`, seeds 0–4,
+or 0–2 where dense runs are slow), baseline config copied with `model.num_scales: 1` and `model.stride` swept directly
+(= patch size P, since S=1 gives `patch_sizes = [P]`; try 3, 5, 9, 16, 25). Purpose: which compression granularity
+matters most, and what a fixed-stride read adds over plain input compression. No current test touches patch size —
+tableau 4 sweeps S counts only, and the defaults (stride 3, S=4) were never tuned.
 
-- `n_layers=8` and the memory gate both need a larger compute/step budget than this
-  sandbox allowed to give a conclusive result.
-- All non-seed-robustness sections (§2, §4-10) are single-run; §1 shows the noise floor
-  at this scale is large enough (+/-0.03 to +/-0.19 depending on config) that any of
-  these could shift with a different seed. Worth a 3-seed rerun before citing precise
-  numbers.
+- Metrics per run: min loss, steps to ≤1.0, reference CE (as §12), plus params per config.
+- Confounds to report: encoder+decoder params grow ∝ P; backbone positions become L/P. Compare at equal token counts.
+- Router auto-clips to scale 0 with S=1; no `modality_scales` edit needed. Do not confuse with `data.stride`.
+- Generation phase (if pursued): `dfm_sample` on a fixed row set across sizes — masked CE alone is not comparable
+  across granularities, and sampling accuracy depends on the batch drawn (README limits).
 
-- Seeded reruns of §2-§6, §8-§10 and the 3000-step and frozen-projection checks of §7 (all still unseeded single runs).
-- Sampling accuracy is measured on a batch whose rows depend on the random state consumed: evaluate a fixed set of rows
-  before comparing samplers across arms.
-- Not implemented or not tested: complementary-mask (MIRROR) antithetic masking, weight averaging, Lion / SOAP /
-  Schedule-Free / NorMuon, a weight-decay and warmup sweep, a measured throughput, multimodal data.
+## Still open from earlier sweeps
 
-## Not yet covered by the ablation study (from the paper's old "Anticipated Results")
+- Seed reruns of the single-run sweeps (§2–§6, §8–§10) and the 3000-step / frozen-QKV checks of §7 (previous version):
+  the seed noise floor is large enough that they could shift.
+- `n_layers=8` and the memory gate need a larger budget than the sandbox allowed (§10, previous version).
+- Sampler comparison on a fixed row set.
+- Not implemented/tested: complementary-mask antithetic sampling, weight averaging, Lion/SOAP/NorMuon, isolated sweeps of
+  LR / grad clip / `mask_eps` / weight decay / schedule shape, measured throughput vs Eq. (3) on GPU, per-modality loss
+  beyond the readiness pilot.
+- Idea: parameter map by modality from `results/learning_curves_real.json` to guide factors, mixture weights and lr.
 
-These three were specified in an earlier draft of `docs/paper/kairos_paper.tex` before
-any experiment had been run. They are real gaps, not covered by the tiny-scale ablation
-study above, and still worth running:
+## Metric reminder
 
-11. **Per-modality loss** (`pipe.check_per_modality_loss()`) - mean masked CE loss
-    broken down by modality (text/image/audio/video/lidar/control). Needs real
-    multimodal data; every ablation config so far is text-only. A large, isolated gap
-    on one modality would flag a codec-scale or tokenizer mismatch for that stream
-    specifically.
-12. **Instrumented compute report** (`pipe.summary(benchmark=True)`,
-    `pipe.memory_report()`, `pipe.profile()`) - measured tok/s, peak memory, and
-    per-module step time on real hardware, as opposed to the roofline model's
-    theoretical upper bounds (`docs/paper/kairos_paper.tex`, \S\ref{sec:compute}). **Partially
-    done**: on `baseline.yaml` (1.98M params) in this CPU-only sandbox, measured model
-    memory 7.9MB, optimizer memory 8.6MB, total 64.1MB, avg step time 96.0ms (eager
-    attention, DeltaNet/causal-conv1d on the `torch_fallback` path -- no
-    `flash-linear-attention` installed here). Not representative of the target design
-    point or of GPU throughput; still needed on A100/H100-class hardware with the fused
-    kernels installed.
-13. **Per-stage overfit breakdown** - first-loss and tail-mean loss reported separately
-    for the MAE / transition / diffusion stages of a single `overfit_test` run (rather
-    than only min/final over the whole run, as in the ablation study above). **Done**:
-    on `baseline.yaml`, 600 steps, seed 0 (`pipe.curriculum_bounds` gives the exact
-    stage boundaries): MAE first=8.663, tail-mean=1.485 (n=200); transition
-    first=1.419, tail-mean=2.007 (n=200, the reweighting switch-on bump the paper's
-    Methods section describes); diffusion first=1.873, tail-mean=1.555 (n=200). One
-    run, not yet repeated across seeds.
-
-## Methodology note: measure steps-to-threshold, not loss-at-fixed-steps
-
-Comparing `min_loss` at a fixed step count (as items 1-10 mostly do) conflates final
-capacity with convergence speed - this is exactly what made the shared-vs-separate-QKV
-and `liz2`-vs-`vanilla` results look like capacity effects when they were speed effects
-(`ablations_codec_attention.md` §7). Where full curves are saved
-(`liz2_shared_vs_separate_followup_raw.jsonl`), computing steps-to-reach-threshold
-instead is free and more informative: it showed the shared/separate gap is concentrated
-in the 0.5-0.1 loss range (+9 to +14% steps) and vanishes elsewhere, rather than being a
-uniform gap as the single-step-count comparison implied. Prefer this metric when
-re-running any of the single-run sweeps above.
-
-## 14. Classic hyperparameter sweeps (not yet run)
-
-Standard ML sanity checks, absent so far from every sweep in this project:
-
-- **Learning rate** - never swept; `lr` is already a parameter of `pipe.overfit_test()`.
-- **Gradient clipping** (`train_config.grad_clip`, default `1.0`) - classic stability
-  check, existing config field, easy `--set train.grad_clip=X`.
-- **`mask_eps`** - fixed at `1e-3` in every config so far, never swept.
-- **Weight decay** - not exposed (`torch.optim.AdamW(..., lr=lr)` in
-  `kairos/pipeline.py`, no `weight_decay` kwarg); needs a small code change to test.
-- **LR schedule shape** - `overfit_test` hardcodes `CosineAnnealingLR`; comparing
-  against a constant LR needs exposing the schedule choice, not just a `--set`.
-
-Deliberately not planned: a classic MoE load-balancing auxiliary loss ablation. This
-codebase doesn't use one - routing balance is controlled by a learned bias
-(`moe_bias_update_rate`), already explored in `kairos/diagnostics.py` and unrelated to
-this sweep's configs.
-
-## Idea to do next: a map of parameters by modality
-
-From the learning curves, modalities do not converge to the same level (text 3.5 and lidar 2.9 nats, image, video and control near the untrained 5.67). A table per modality of the
-starting value, the final value and the convergence speed (for example steps to reach half of the drop, or the slope over the first 100 steps) would help to understand
-why, and to choose per-modality scale factors, mixture weights and learning rates. The data for it are in `docs/experiments/results/learning_curves_real.json`; a first small version is the scale-factor grid of `docs/TRAINING.md` (3 modalities, 50 steps); the full map is not done.
+Prefer steps-to-threshold over min-loss-at-fixed-steps for any rerun: the QKV and liz2 cases showed capacity-looking
+gaps that were speed effects (§7).
