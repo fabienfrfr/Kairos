@@ -33,6 +33,7 @@ Runners of every paper experiment and analysis: readiness checks, learning curve
 | --- | --- | --- |
 | `overfit_suite.py` | every overfit test in one command: text ablations, one example per modality, per scale factor | `make overfit` (PART= for a subset) |
 | `overfit_report.py` | convergence speed of the one-example grids; source of the paper's speed table | `make overfit-report` |
+| `run_stride_sweep.py` | single-scale stride sweep (planned_experiments.md item 1): patch size P via `model.stride`, §12 protocol, per modality and seed | manual run; results in docs/experiments/results/stride_sweep/ |
 
 ## Paper tables and figures
 

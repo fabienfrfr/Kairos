@@ -27,6 +27,12 @@ import check_pretraining_readiness as rd
 REGIME = {"mask_p_max": 1.0, "mask_reweight": True, "mask_path": "linear", "mask_sampling": "uniform"}
 
 
+def regime_from_args(args) -> dict:
+    """The mask/marking regime for a run: REGIME by default, overridden by any of its keys set on the args
+    (not None), e.g. the convergence protocol's --mask-p-max 0.3 / no-reweight flags."""
+    return {**REGIME, **{k: v for k, v in vars(args).items() if k in REGIME and v is not None}}
+
+
 def split_rows(examples: list, rows: int) -> tuple[list, list]:
     """First `rows` examples of every modality as the training set and the next `rows` as held-out rows."""
     train, held = [], []
@@ -139,7 +145,8 @@ def run(args) -> dict:
     pipe.train_config.seed = args.seed  # build() seeds python, numpy and torch with this
     pipe.build()
     tc, trainer = pipe.train_config, pipe.hf_trainer
-    for key, value in REGIME.items():
+    # REGIME by default; any of its keys set on the args (not None) override it (e.g. the §12 flags 0.3 / no reweight)
+    for key, value in regime_from_args(args).items():
         setattr(trainer, key, value)
     opt = make_optimizer(pipe.model, tc.optimizer, args.lr, tc.weight_decay, tc.adam_betas)
     sched = make_scheduler(opt, args.steps, tc.warmup_frac)

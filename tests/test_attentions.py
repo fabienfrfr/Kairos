@@ -1023,9 +1023,35 @@ def test_causal_conv1d_backend_is_valid_value():
     assert CAUSAL_CONV1D_BACKEND in ("causal_conv1d", "torch_fallback")
 
 
-def test_delta_rule_backend_matches_installed_fla():
+def test_delta_rule_backend_matches_installed_fla_and_gpu():
+    """FLA kernels are Triton/CUDA-only: the fla backend needs both the package and a usable GPU."""
     fla_available = importlib.util.find_spec("fla") is not None
-    assert (DELTA_RULE_BACKEND == "fla") == fla_available
+    expected = "fla" if fla_available and torch.cuda.is_available() else "torch_fallback"
+    assert DELTA_RULE_BACKEND == expected
+
+
+@pytest.mark.skipif(torch.cuda.is_available(), reason="only meaningful without a GPU")
+def test_cpu_unwraps_hub_kernels_to_pure_torch_delta_rule():
+    """transformers' hub-kernel wrapper resolves `torch_chunk_gated_delta_rule` to the FLA Triton kernels whenever
+    `import fla` succeeds, even on CPU-only machines (launch then fails with "0 active drivers"). kairos must unwrap
+    it back to the PyTorch reference implementation written in transformers itself."""
+    import kairos.attentions as a
+
+    if importlib.util.find_spec("fla") is None:
+        pytest.skip("fla not installed; nothing to unwrap on this machine")
+    assert a.DELTA_RULE_BACKEND == "torch_fallback" and a.chunk_gated_delta_rule is None
+    unwrapped = a.torch_chunk_gated_delta_rule
+    assert unwrapped.__module__ == "transformers.models.qwen3_next.modeling_qwen3_next"
+    assert not hasattr(unwrapped, "__wrapped__")  # the wrapper's functools.wraps link is gone: it IS the reference
+
+
+@pytest.mark.skipif(torch.cuda.is_available(), reason="only meaningful without a GPU")
+def test_cpu_delta_net_still_forwards_on_reference_kernels():
+    """With fla gated out, KairosGatedDeltaNet must run on CPU (the original failure mode was a Triton launch error)."""
+    model, x = get_deltanet_model(), get_deltanet_inputs()
+    assert "KairosGatedDeltaNet" in type(model).__name__
+    out = model(x)
+    assert out.shape == x.shape and not torch.isnan(out).any()
 
 
 def test_causal_conv1d_backend_matches_installed_package():

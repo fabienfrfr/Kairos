@@ -113,3 +113,36 @@ def test_the_seed_of_a_run_sets_the_initial_weights(tmp_path):
     a, b, c = initial("a", 0), initial("b", 0), initial("c", 1)
     assert all(torch.equal(a[k], b[k]) for k in a)
     assert any(not torch.equal(a[k], c[k]) for k in a)
+
+
+def test_regime_defaults_apply_when_the_flags_are_absent(tmp_path):
+    assert lc.regime_from_args(_args(tmp_path, "regime_default")) == lc.REGIME
+
+
+def test_regime_overrides_only_explicitly_given_values(tmp_path):
+    """A runner may set some REGIME keys (e.g. the convergence protocol's 0.3 / no-reweight) and leave others unset."""
+    a = _args(tmp_path, "regime_override", mask_p_max=0.3, mask_reweight=False)
+    r = lc.regime_from_args(a)
+    assert (r["mask_p_max"], r["mask_reweight"]) == (0.3, False)
+    assert (r["mask_path"], r["mask_sampling"]) == (lc.REGIME["mask_path"], lc.REGIME["mask_sampling"])
+
+
+def test_regime_ignores_none_valued_args(tmp_path):
+    a = _args(tmp_path, "regime_none", mask_p_max=None, mask_reweight=None)
+    assert lc.regime_from_args(a) == lc.REGIME
+
+
+def test_run_applies_regime_overrides_to_the_trainer(tmp_path, monkeypatch):
+    """Flags on the args (here the §12 protocol's) must reach the trainer that run() builds, defaults included."""
+    real_build = lc.rd.build_pipeline_from_config
+
+    def spy(*args, **kwargs):
+        pipe = real_build(*args, **kwargs)
+        spy.pipe = pipe
+        return pipe
+
+    monkeypatch.setattr(lc.rd, "build_pipeline_from_config", spy)
+    lc.run(_args(tmp_path, "regime_run", steps=2, mask_p_max=0.3, mask_reweight=False))
+    trainer = spy.pipe.hf_trainer
+    assert (trainer.mask_p_max, trainer.mask_reweight) == (0.3, False)
+    assert (trainer.mask_path, trainer.mask_sampling) == (lc.REGIME["mask_path"], lc.REGIME["mask_sampling"])
