@@ -1,28 +1,28 @@
-# Stride sweep — analyse des premiers résultats
+# Stride sweep — analysis of the first results
 
-**Statut : grille partielle.** Seuls `image_caption`, P=3, seeds 0–1 sont présents. La grille complète (5 modalités × {3,5,9,16,25} × seeds 0–4) reste à lancer ; cette note sert de contrôle qualité sur le harnais et de point de comparaison pour la suite.
+**Status: partial grid.** Only `image_caption`, P=3, seeds 0–1 are present. The full grid (5 modalities × {3,5,9,16,25} × seeds 0–4) still has to run; this note is a harness quality check and the baseline for the comparison to come.
 
-## Protocole (rappel)
+## Protocol (recap)
 
-Item 1 de `planned_experiments.md` : test d'overfit en patch size unique (`num_scales: 1`, `model.stride = P`). Protocole §12 (`ablations_codec_attention.md`) : une vraie ligne par modalité répétée 16 fois (batch 4 → 4 steps optimizer/époque), puis la ligne suivante unseen pour un CE de référence ; 600 steps, mask p_max 0.3, pas de reweight, lr 1e-3, seeds 0–4. CPU-only sur `pc-local` (~5 min/run à 4 threads ; ~12 h la grille en séquentiel, quelques heures en parallèle par modalité).
+Item 1 of `planned_experiments.md`: single-scale patch-size overfit test (`num_scales: 1`, `model.stride = P`). §12 protocol (`ablations_codec_attention.md`): one real row per modality repeated 16 times (batch 4 → 4 optimizer steps/epoch), then the next unseen row for a reference CE; 600 steps, mask p_max 0.3, no reweight, lr 1e-3, seeds 0–4. CPU-only on `pc-local` (~5 min/run at 4 threads; ~12 h for the grid sequentially, a few hours sharded per modality).
 
-## Résultats observés (à ce jour)
+## Observed results (so far)
 
-| Run | Steps | CE train init → min | CE heldout init → min → final | Floor unigram (IMAGE) | Durée |
+| Run | Steps | Train CE init → min | Held-out CE init → min → final | Unigram floor (IMAGE) | Duration |
 | --- | --- | --- | --- | --- | --- |
-| `image_caption_p3_seed0` | 40 (smoke test court, volontairement tronqué) | 5.68 → 5.18 | 5.67 → 5.53 → 5.53 | 5.73 | 20 s |
-| `image_caption_p3_seed1` | 600 (complet) | 5.67 → **4.07** (min à step 580, encore descendant) | 5.67 → 5.50 (step 80) → 6.43 | 5.73 | 299 s |
+| `image_caption_p3_seed0` | 40 (deliberately truncated smoke test) | 5.68 → 5.18 | 5.67 → 5.53 → 5.53 | 5.73 | 20 s |
+| `image_caption_p3_seed1` | 600 (complete) | 5.67 → **4.07** (min at step 580, still descending) | 5.67 → 5.50 (step 80) → 6.43 | 5.73 | 299 s |
 
-## Premières observations
+## First observations
 
-- Le harnais fonctionne de bout en bout sur CPU : correction du fallback noyau delta-rule (`kairos/attentions.py`) et surcharge du régime de mask (`learning_curves.py`, rétrocompatible), avec tests.
-- À 600 steps, la modalité image **n'a pas atteint la mémorisation** (CE train encore à 4.07, loin du < 1.0 des textes en §12) et le gain net sur le floor unigram est modeste (~1.6 nats). Le CE de heldout ne creuse pas non plus : pas de surapprentissage franche encore — modèle en phase d'apprentissage précoce pour cette modalité, ce qui peut signaler un lr ou un budget insuffisants *pour l'image*.
-- Conséquence pour la comparaison de strides : à ce stade on mesure surtout « combien de steps jusqu'à un CE bas », pas seulement une valeur finale ; métriques à surveiller : min CE train, steps-to-≤1.0 (si atteint), CE heldout min/final, écart au floor unigram.
+- The harness runs end to end on CPU: delta-rule kernel fallback fix (`kairos/attentions.py`) and mask-regime override in `learning_curves.py` (backward compatible), with tests.
+- At 600 steps the image modality has **not reached memorization** (train CE still 4.07, far from the <1.0 texts reach in §12), and the net gain over the unigram floor is modest (~1.6 nats). Held-out CE does not dip either: no frank overfitting yet — the model is still early in its learning phase for this modality, which may signal that the lr or the budget is insufficient *for images*.
+- Consequence for stride comparison: at this stage we mainly measure "how many steps until a low CE", not just a final value; metrics to watch: min train CE, steps-to-≤1.0 (if reached), held-out min/final CE, gap to the unigram floor.
 
-## Suite
+## Next
 
-1. Lancer la grille complète en parallèle (un process par modalité).
-2. Comparer P ∈ {3,…,25} : courbes CE par step, steps-to-≤1.0, spread entre seeds ; décider si le protocole §12 (600 steps, lr 1e-3) doit être adapté à l'image (plus de steps/lr plus élevé).
-3. Mettre cette page à jour avec le tableau complet + données par step (réferences de courbes depuis les JSON).
+1. Launch the full grid in parallel (one process per modality).
+2. Compare P ∈ {3,…,25}: step-wise CE curves, steps-to-≤1.0, seed spread; decide whether the §12 protocol (600 steps, lr 1e-3) needs adapting to images (more steps / higher lr).
+3. Update this page with the full table plus per-step data (curve references from the JSONs).
 
-Les résultats bruts (log pas-à-pas, CE par modalité, config de chaque run) sont dans `docs/experiments/results/stride_sweep/<mod>_p<P>_seed<S>.json`. Relancer/reprendre : `python scripts/experiments/run_stride_sweep.py --modality image_caption` (reprise automatique des runs terminés ; checkpoint dans `/tmp/opencode/stride_sweep/`).
+Raw results (step-wise logs, per-modality CE, config of each run) live in `docs/experiments/results/stride_sweep/<mod>_p<P>_seed<S>.json`. Rerun/resume: `python scripts/experiments/run_stride_sweep.py --modality image_caption` (finished runs are skipped; checkpoints in `/tmp/opencode/stride_sweep/`).

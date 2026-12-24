@@ -1,6 +1,6 @@
 # Planned experiments
 
-<!-- Ce fichier doit rester court, clair et précis : pas de prose historique ni d'explications longues. -->
+<!-- This file must stay short, clear and precise: no historical prose, no long explanations. -->
 <!-- Keep this file short, clear and precise: no historical prose, no long explanations. -->
 
 Paper v2 is on arXiv (Dec 24, 2026); everything below targets v3 and has not been run yet. Done work lives in
