@@ -1,6 +1,6 @@
 """Unigram floors of the section 5.7 curves: fitted on the 8 training rows (as in table 15) and on 200 other rows.
 
-Usage: python scripts/experiments/pilot_floor.py [--rows-pkl /tmp/curves/seed0/rows.pkl]  ->  docs/experiments/results/unigram_floor_large.json
+Usage: python scripts/experiments/pilot_floor.py [--rows-pkl /tmp/curves/seed0/rows.pkl]  ->  docs/experiments/results/learning_curves/unigram_floor_large.json
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ import modality_scale_grid as grid
 import yaml
 from exploration.measures import unigram_floor
 
-OUT = ROOT / "docs" / "experiments" / "results" / "unigram_floor_large.json"
+OUT = ROOT / "docs" / "experiments" / "results" / "learning_curves" / "unigram_floor_large.json"
 TOP, LARGE = 16, 200
 
 

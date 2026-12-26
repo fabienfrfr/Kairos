@@ -29,9 +29,9 @@ versions. The original tables of `ablations_codec_attention.md` (§1-§10) preda
 | Same on unseen passages (1000 steps) | `... heldout` | 12 | `results/heldout.json` | Results, objective | §11b |
 | Curriculum vs none (1800 steps) | `... curriculum` | 4 | `results/curriculum.json` | Results, curriculum | §13 |
 | Same three at the tuned rate 8e-3 | `... flow/heldout/curriculum --lr 0.008` | 28 | `results/*_lr0.008.json` | Results, objective and curriculum | §11c, §13 |
-| Pretraining readiness on dataset-schema rows (4 lr) | `python scripts/experiments/check_pretraining_readiness.py train --per-modality 14 --lr 0.008` | 4 | `results/pretraining_readiness_lr*.json` | not in the paper | `pretraining_readiness.md` |
-| Training start on real rows (2 lr) | `... check_pretraining_readiness.py train --source hf --max-per-modality 10 --batch-size 4 --lr 0.008` | 2 | `results/pretraining_real_*.json` | Results, readiness | `pretraining_readiness.md` |
-| Per-modality learning curves on real rows (400 steps) | `python scripts/experiments/learning_curves.py run --steps 400 --rows 8 --eval-every 25` | 2 | `results/learning_curves_real*.json` | Results, readiness (Figure) | `pretraining_readiness.md` |
+| Pretraining readiness on dataset-schema rows (4 lr) | `python scripts/experiments/check_pretraining_readiness.py train --per-modality 14 --lr 0.008` | 4 | `results/pretraining/pretraining_readiness_lr*.json` | not in the paper | `pretraining_readiness.md` |
+| Training start on real rows (2 lr) | `... check_pretraining_readiness.py train --source hf --max-per-modality 10 --batch-size 4 --lr 0.008` | 2 | `results/pretraining/pretraining_real_*.json` | Results, readiness | `pretraining_readiness.md` |
+| Per-modality learning curves on real rows (400 steps) | `python scripts/experiments/learning_curves.py run --steps 400 --rows 8 --eval-every 25` | 2 | `results/learning_curves/learning_curves_real*.json` | Results, readiness (Figure) | `pretraining_readiness.md` |
 | Scale factors by modality, each alone (9 runs, 50 steps) | `python scripts/experiments/modality_scale_grid.py run` | 9 | `results/scale_grid*/` | Results, readiness | `docs/TRAINING.md` |
 | Optimizer and noise sampling | `python scripts/experiments/run_training_algorithms.py sweep`, then `final` | 62 | `results/training_algorithms.jsonl` | Results, training algorithm | `training_algorithms.md` |
 

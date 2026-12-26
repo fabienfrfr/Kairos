@@ -1,0 +1,1 @@
+Runs made with the three model fixes enabled in the YAML files (2026-12-26). Partial: tables.json (tab:seeds, tab:qkv-sharing) and heldout.json complete, a few overfit-suite text runs, one 4-scale image probe. Per-step losses in curves/, first step under each threshold in threshold_steps.json. The paper numbers in ../results/ are unchanged.

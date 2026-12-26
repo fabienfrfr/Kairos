@@ -158,7 +158,7 @@ def test_real_data_results_reproduce_the_numbers_quoted_in_the_paper():
     results = _ROOT / "docs" / "experiments" / "results"
     tex = (_ROOT / "docs" / "paper" / "kairos_paper.tex").read_text(encoding="utf-8")
     for name in ("default", "real"):
-        stats = json.loads((results / f"pretraining_real_tokens_{name}.json").read_text())["stats"]
+        stats = json.loads((results / f"pretraining/pretraining_real_tokens_{name}.json").read_text())["stats"]
         for key, row in stats.items():
             cell = (
                 f"{round(row['tokens_per_example']):,}".replace(",", "\\,")

@@ -24,7 +24,7 @@ def test_saved_plans_are_those_the_scripts_write():
 def test_learning_curve_runs_follow_their_plan():
     plan = pilot_plans.plans()["learning_curves"]["plan"]
     for seed in plan["seeds"]:
-        config = json.loads((_RESULTS / f"learning_curves_real_seed{seed}.json").read_text())["config"]
+        config = json.loads((_RESULTS / f"learning_curves/learning_curves_real_seed{seed}.json").read_text())["config"]
         for key in ("rows", "steps", "batch_size", "lr", "eval_every"):
             assert config[key] == plan[key], key
         assert config["seed"] == seed
@@ -48,7 +48,7 @@ def test_lr_seed_runs_exist_for_every_planned_pair(lr):
 
 
 def test_large_floors_are_quoted_in_the_paper():
-    floors = json.loads((_RESULTS / "unigram_floor_large.json").read_text())
+    floors = json.loads((_RESULTS / "learning_curves/unigram_floor_large.json").read_text())
     for name in ("Text", "Image", "Video", "Audio", "Lidar", "Control"):
         row = next(line for line in _tex().split("\n") if line.startswith(f"{name} & ") and line.count("&") == 4)
         assert row.rstrip(" \\").endswith(f"{floors[name.upper()]['large']:.2f}"), name

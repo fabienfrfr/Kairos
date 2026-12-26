@@ -1,0 +1,126 @@
+{
+ "complete": true,
+ "step": 40,
+ "config": {
+  "source": null,
+  "spec": null,
+  "config": "/tmp/opencode/stride_sweep/image_caption_p3_seed0/config.yaml",
+  "rows": 16,
+  "steps": 40,
+  "batch_size": 4,
+  "lr": 0.001,
+  "seed": 0,
+  "eval_every": 20,
+  "eval_batches": 8,
+  "ckpt_every": 50,
+  "progress": false,
+  "budget_s": 1000000000.0,
+  "stop_after": null,
+  "work": "/tmp/opencode/stride_sweep/image_caption_p3_seed0",
+  "out": "/home/fabienfrfr/Documents/dev/Kairos/docs/experiments/results/stride_sweep/image_caption_p3_seed0.json",
+  "data": null,
+  "modality": null,
+  "scale_factors": null,
+  "mask_p_max": 0.3,
+  "mask_reweight": false,
+  "mask_path": null,
+  "mask_sampling": null
+ },
+ "params": {
+  "total": 3647854,
+  "routed_experts": 3342336
+ },
+ "windows": {
+  "train": 17,
+  "heldout": 1
+ },
+ "modality_token_share": {
+  "IMAGE": 0.7594202898550725,
+  "TEXT": 0.24057971014492754
+ },
+ "train_tokens": 16560,
+ "train_rows": 16,
+ "device": {
+  "device": "cpu",
+  "amp_dtype": "torch.float16",
+  "compiled": false,
+  "torch": "2.14.0+cu130"
+ },
+ "log": [
+  {
+   "step": 0,
+   "train_loss": null,
+   "lr": 0.0,
+   "ce": {
+    "train": {
+     "all": 5.676876544952393,
+     "by_modality": {
+      "TEXT": 5.6729044914245605,
+      "IMAGE": 5.678103446960449
+     }
+    },
+    "heldout": {
+     "all": 5.6735920906066895,
+     "by_modality": {
+      "TEXT": 5.652778148651123,
+      "IMAGE": 5.6753363609313965
+     }
+    }
+   },
+   "elapsed_s": 0.0
+  },
+  {
+   "step": 20,
+   "train_loss": 7.600655341148377,
+   "lr": 0.0005412896727361662,
+   "ce": {
+    "train": {
+     "all": 5.276686191558838,
+     "by_modality": {
+      "TEXT": 4.721673488616943,
+      "IMAGE": 5.44805383682251
+     }
+    },
+    "heldout": {
+     "all": 5.545522689819336,
+     "by_modality": {
+      "TEXT": 4.746894836425781,
+      "IMAGE": 5.612452983856201
+     }
+    }
+   },
+   "elapsed_s": 11.326816320419312
+  },
+  {
+   "step": 40,
+   "train_loss": 6.647895264625549,
+   "lr": 0.0,
+   "ce": {
+    "train": {
+     "all": 5.184488296508789,
+     "by_modality": {
+      "TEXT": 4.443614482879639,
+      "IMAGE": 5.413243293762207
+     }
+    },
+    "heldout": {
+     "all": 5.526916027069092,
+     "by_modality": {
+      "TEXT": 4.478508949279785,
+      "IMAGE": 5.614779949188232
+     }
+    }
+   },
+   "elapsed_s": 20.365639686584473
+  }
+ ],
+ "unigram_floor": {
+  "TEXT": 3.1701930024832867,
+  "IMAGE": 5.726840891194305
+ },
+ "stride_overrides": {
+  "model.num_scales": 1,
+  "model.stride": 3
+ },
+ "seconds": 20.4
+}

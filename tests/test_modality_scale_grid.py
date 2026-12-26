@@ -58,7 +58,7 @@ def test_aggregate_seeds_returns_mean_and_range_and_rejects_other_schedules():
 def test_plot_seeds_writes_a_pdf(tmp_path):
     pytest.importorskip("matplotlib")
     results = _ROOT / "docs" / "experiments" / "results"
-    paths = [str(results / f"learning_curves_real_seed{s}.json") for s in range(3)]
+    paths = [str(results / f"learning_curves/learning_curves_real_seed{s}.json") for s in range(3)]
     assert all(json.loads(Path(p).read_text())["complete"] for p in paths)
     out = tmp_path / "curves.pdf"
     lc.plot_seeds(paths, str(out))

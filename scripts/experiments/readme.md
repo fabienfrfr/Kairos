@@ -14,8 +14,8 @@ Runners of every paper experiment and analysis: readiness checks, learning curve
 | --- | --- | --- |
 | `learning_curves.py` | CE of the model on real rows, memorization set vs unseen rows per modality (`run`, `plot`) | `make sample-pretrain`-style runs; see docs/TRAINING.md |
 | `pilot_plans.py` | writes the plan JSONs of the pilot runs next to their results | manual run |
-| `pilot_floor.py` | unigram floors fitted on the 8 training rows and on 200 other rows | manual run; feeds `results/unigram_floor_large.json` |
-| `pilot_analysis.py` | summarizes a batch of learning-curve JSONs: final CE vs floor, seed spread, tail slope | `python scripts/experiments/pilot_analysis.py results/learning_curves_real_seed*.json` |
+| `pilot_floor.py` | unigram floors fitted on the 8 training rows and on 200 other rows | manual run; feeds `results/learning_curves/unigram_floor_large.json` |
+| `pilot_analysis.py` | summarizes a batch of learning-curve JSONs: final CE vs floor, seed spread, tail slope | `python scripts/experiments/pilot_analysis.py results/learning_curves/learning_curves_real_seed*.json` |
 | `pilot_curves.py` | pulls the curves of every run on the weights git branch into one JSON and plots them | manual run |
 
 ## Scale, memorization and exploration
@@ -54,3 +54,6 @@ Runners of every paper experiment and analysis: readiness checks, learning curve
 | `run_curve_seeds.sh` | figure 4 / table 15: 400-step curves, batch 4, lr 8e-3, seeds 0-2 | manual run |
 
 The `exploration/` package next door holds the importable pieces these scripts use (example measures, planning, curve analysis).
+- `plot_stride_heatmap.py`: CE heatmaps of the stride sweep (modality x patch size along training).
+
+- `threshold_steps.py`: first step under each loss threshold, from the per-step curves.

@@ -93,7 +93,7 @@ def test_missing_modalities_flags_a_truncated_heldout_evaluation():
 def test_learning_curve_results_reproduce_the_numbers_quoted_in_the_paper():
     results = _ROOT / "docs" / "experiments" / "results"
     tex = (_ROOT / "docs" / "paper" / "kairos_paper.tex").read_text(encoding="utf-8")
-    runs = [json.loads((results / f"learning_curves_real_seed{s}.json").read_text()) for s in range(3)]
+    runs = [json.loads((results / f"learning_curves/learning_curves_real_seed{s}.json").read_text()) for s in range(3)]
     assert all(r["complete"] and r["log"][-1]["step"] == 400 for r in runs)
     for name in ("TEXT", "IMAGE", "VIDEO", "AUDIO", "LIDAR", "CONTROL"):
         cells = []

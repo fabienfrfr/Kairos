@@ -13,17 +13,17 @@
 \node[box, fill=blue!8, minimum width=6cm] (input) at (0,14) {input\_ids + modality\_ids};
 
 \node[box, fill=blue!15, minimum width=7cm, minimum height=1.1cm] (embed) at (0,12.4)
-  {\textbf{KairosEmbedding} \\ \footnotesize token\_embed + modality\_embed};
+  {\textbf{KairosEmbedding} \\ \footnotesize token\_embed + family\_embed, unit RMS, + position};
 \draw[arr] (input) -- (embed);
 
 \begin{scope}
 \node[group, minimum width=14cm, minimum height=3.3cm, fill=purple!4] (codecbg) at (0,10) {};
 \node[align=center] at (0,11.4) {\textbf{PyramidalConvCodec (num\_scales)}};
-\node[box, fill=white, minimum width=2.6cm] (s0) at (-4.8,9.6) {scale 0 \\ \footnotesize stride$^0$};
-\node[box, fill=white, minimum width=2.6cm] (s1) at (-1.6,9.6) {scale 1 \\ \footnotesize stride$^1$};
-\node[box, fill=white, minimum width=2.6cm] (s2) at ( 1.6,9.6) {scale 2 \\ \footnotesize stride$^2$};
-\node[box, fill=white, minimum width=2.6cm] (s3) at ( 4.8,9.6) {scale 3 \\ \footnotesize stride$^3$};
-\node[note] at (0,8.7) {modality\_scales routes each modality's tokens to the scales it needs};
+\node[box, fill=white, minimum width=2.6cm] (s0) at (-4.8,9.6) {scale 0 \\ \footnotesize stride$^1$};
+\node[box, fill=white, minimum width=2.6cm] (s1) at (-1.6,9.6) {scale 1 \\ \footnotesize stride$^2$};
+\node[box, fill=white, minimum width=2.6cm] (s2) at ( 1.6,9.6) {scale 2 \\ \footnotesize stride$^3$};
+\node[box, fill=white, minimum width=2.6cm] (s3) at ( 4.8,9.6) {scale 3 \\ \footnotesize stride$^4$};
+\node[note] at (0,8.7) {modality\_scales routes tokens to scales; codec mixers are residual: $x + \mathrm{mixer}(x)$};
 \end{scope}
 \draw[arr] (embed) -- (codecbg.north);
 
@@ -56,7 +56,7 @@
 \draw[arr] (fusion) -- (norm);
 
 \node[box, fill=blue!15, minimum width=7cm, minimum height=1.1cm] (head) at (0,-1.4)
-  {OutputHead (tied weights) \\ \footnotesize token\_head + modality\_head};
+  {OutputHead (own weights) \\ \footnotesize token\_head + modality\_head};
 \draw[arr] (norm) -- (head);
 
 \node[box, fill=blue!8, minimum width=6cm] (logits) at (0,-2.7) {logits (vocab $\times$ modality)};

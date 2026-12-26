@@ -34,11 +34,11 @@ settings does it converge fastest? Hugging Face is not reachable from the analys
 ```bash
 python scripts/experiments/check_pretraining_readiness.py data --per-modality 6 --scale-factors '{}'   # tokens/windows per modality
 python scripts/experiments/check_pretraining_readiness.py train --source hf --max-per-modality 10 --batch-size 4 \
-  --lr 0.008 --out docs/experiments/results/pretraining_real_lr0.008.json                            # ~230 s on CPU
+  --lr 0.008 --out docs/experiments/results/pretraining/pretraining_real_lr0.008.json                            # ~230 s on CPU
 python scripts/experiments/learning_curves.py run --steps 400 --rows 8 --eval-every 25               # ~40 min, resumable
 ```
 
-Raw results: `results/pretraining_readiness_lr*.json`, `results/pretraining_real_*.json`,
-`results/learning_curves_real*.json`. Tests: `tests/test_pretraining_readiness_script.py`. The two learning-curve runs
+Raw results: `results/pretraining/pretraining_readiness_lr*.json`, `results/pretraining/pretraining_real_*.json`,
+`results/learning_curves/learning_curves_real*.json`. Tests: `tests/test_pretraining_readiness_script.py`. The two learning-curve runs
 share seed, data and initial weights and differ only in evaluation schedule and resume points; they diverge by float
 rounding (up to 0.76 nats on lidar) — resumed runs match an uninterrupted one only to ~1e-7 relative.

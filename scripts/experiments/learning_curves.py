@@ -6,8 +6,8 @@ is measured per modality on both. The loop is deterministic step by step (batch 
 resumable: rerun the same command after a time limit and it continues from the last checkpoint.
 
 Usage:
-  python scripts/experiments/learning_curves.py run --steps 400 --out docs/experiments/results/learning_curves_real.json
-  python scripts/experiments/learning_curves.py plot --data docs/experiments/results/learning_curves_real.json --out docs/paper/fig_learning_curves.pdf
+  python scripts/experiments/learning_curves.py run --steps 400 --out docs/experiments/results/learning_curves/learning_curves_real.json
+  python scripts/experiments/learning_curves.py plot --data docs/experiments/results/learning_curves/learning_curves_real.json --out docs/paper/fig_learning_curves.pdf
 """
 
 from __future__ import annotations
@@ -362,7 +362,7 @@ def main() -> None:
     )
     parser.add_argument("--stop-after", type=int, default=None, help="stop cleanly after this step (used by tests)")
     parser.add_argument("--work", default="/tmp/learning_curves", help="checkpoint and row cache folder")
-    parser.add_argument("--out", default=str(ROOT / "docs" / "experiments" / "results" / "learning_curves_real.json"))
+    parser.add_argument("--out", default=str(ROOT / "docs" / "experiments" / "results" / "learning_curves" / "learning_curves_real.json"))
     parser.add_argument("--data", default=None, help="plot: results JSON")
     parser.add_argument(
         "--replicate", default=None, help="plot: results JSON of a second run, drawn dashed on the training panel"

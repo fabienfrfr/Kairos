@@ -27,7 +27,7 @@ def plans() -> dict[str, dict]:
         "learning_curves": {
             "plan": {"command": "scripts/experiments/run_curve_seeds.sh", "spec": "configs/pretrain_real.yaml", "rows": 8, "steps": 400,
                      "batch_size": 4, "lr": 0.008, "eval_every": 25, "seeds": [0, 1, 2],
-                     "scale_factors": rd.REAL_SCALE_FACTORS, "reference": "learning_curves_real_audio32.json"},
+                     "scale_factors": rd.REAL_SCALE_FACTORS, "reference": "learning_curves/learning_curves_real_audio32.json"},
         },
         "memorization_scaling": {
             "plan": {"command": "scripts/experiments/memorization_scaling.py", "spec": "configs/pretrain_real.yaml", "sizes": list(mem.SIZES),

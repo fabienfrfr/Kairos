@@ -4,7 +4,7 @@
   "command": "scripts/experiments/run_curve_seeds.sh",
   "eval_every": 25,
   "lr": 0.008,
-  "reference": "learning_curves_real_audio32.json",
+  "reference": "learning_curves/learning_curves_real_audio32.json",
   "rows": 8,
   "scale_factors": {
    "audio_caption": 16,

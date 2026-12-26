@@ -25,13 +25,13 @@ FULL_RANGE = {"flow_mdlm_control": ["--mask-reweight"], "flow_dfm_linear": ["--n
 FULL_RANGE["flow_dfm_cubic"] = FULL_RANGE["flow_dfm_linear"]
 EXPERIMENTS = {
     "tables": {"steps": 600, "extra": TABLE_FLAGS, "curve": True},
-    "flow": {"steps": 1800, "extra": ["--mask-p-max", "1.0"], "curve": False},
+    "flow": {"steps": 1800, "extra": ["--mask-p-max", "1.0"], "curve": True},
     "heldout": {
         "steps": 1000,
         "extra": ["--mask-p-max", "1.0", "--n-examples", "48", "--heldout", "24"],
-        "curve": False,
+        "curve": True,
     },
-    "curriculum": {"steps": 1800, "extra": [], "curve": False},
+    "curriculum": {"steps": 1800, "extra": [], "curve": True},
 }
 TABLE_ARMS = {
     "baseline": 5,
