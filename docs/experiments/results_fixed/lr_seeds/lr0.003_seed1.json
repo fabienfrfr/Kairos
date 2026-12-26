@@ -1,0 +1,103 @@
+{
+ "seed": 1,
+ "source": "hf",
+ "device": {
+  "device": "cpu",
+  "amp_dtype": "torch.float16",
+  "compiled": false,
+  "torch": "2.16.0+cu132"
+ },
+ "params": {
+  "total": 4074288,
+  "routed_experts": 3342336
+ },
+ "windows": 45,
+ "steps_per_epoch": 11,
+ "modality_token_share": {
+  "AUDIO": 0.22070149188047353,
+  "CONTROL": 0.11310126303745104,
+  "IMAGE": 0.17295251507283368,
+  "LIDAR": 0.13312502750517097,
+  "TEXT": 0.2897064648153853,
+  "VIDEO": 0.07041323768868547
+ },
+ "ce_before": {
+  "train": {
+   "all": 5.815850257873535,
+   "by_modality": {
+    "TEXT": 5.779308319091797,
+    "IMAGE": 5.833047389984131,
+    "VIDEO": 5.757882118225098,
+    "AUDIO": 5.931296348571777,
+    "LIDAR": 5.751296520233154,
+    "CONTROL": 5.832496166229248
+   }
+  },
+  "heldout": {
+   "all": 5.8278985023498535,
+   "by_modality": {
+    "TEXT": 5.811836242675781,
+    "IMAGE": 5.835370063781738,
+    "VIDEO": 5.836430549621582,
+    "AUDIO": 5.945392608642578,
+    "LIDAR": 5.7504425048828125
+   }
+  }
+ },
+ "train_seconds_this_call": 115.02121901512146,
+ "ce_after": {
+  "train": {
+   "all": 4.986904144287109,
+   "by_modality": {
+    "TEXT": 3.9027202129364014,
+    "IMAGE": 5.870524883270264,
+    "VIDEO": 5.772301197052002,
+    "AUDIO": 5.310082912445068,
+    "LIDAR": 4.16364049911499,
+    "CONTROL": 6.284554481506348
+   }
+  },
+  "heldout": {
+   "all": 4.757965564727783,
+   "by_modality": {
+    "TEXT": 3.9672691822052,
+    "IMAGE": 5.940204620361328,
+    "VIDEO": 6.250502586364746,
+    "AUDIO": 5.229422092437744,
+    "LIDAR": 4.140318870544434
+   }
+  }
+ },
+ "steps": 33,
+ "skipped_nonfinite": 0,
+ "loss_by_epoch": {
+  "1": 7.958828969435259,
+  "2": 8.862695563923229,
+  "3": 10.889385310086338
+ },
+ "eval_loss_rows": [
+  {
+   "step": 0,
+   "loss": 14.94773006439209,
+   "batches": 2
+  },
+  {
+   "step": 11,
+   "loss": 7.463638782501221,
+   "batches": 2
+  },
+  {
+   "step": 22,
+   "loss": 11.053410053253174,
+   "batches": 2
+  },
+  {
+   "step": 33,
+   "loss": 11.648905277252197,
+   "batches": 2
+  }
+ ],
+ "peak_rss_mb": 1704.47265625,
+ "checkpoint_reload_matches": true,
+ "generate_returns_tokens": true
+}
