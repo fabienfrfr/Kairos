@@ -51,3 +51,8 @@ Fixes: residual codec mixers, absolute positions (unit-RMS embeddings), untied o
 
 The fixed model starts worse here at every learning rate. The loss is not monotonic in either case (it is lowest at
 step 11), and 33 steps are too few to conclude about training.
+
+## Added: figure and flow
+
+Figures with the three changes are kept for v3 in `docs/architecture/v3/`; the v2 paper and its figures are unchanged. Flow-matching runs: 9 of 12 runs done
+(`flow.json`, per-step curves in `curves/`).
