@@ -1,3 +1,4 @@
+import importlib.util
 import inspect
 import math
 import os
@@ -31,6 +32,8 @@ except Exception:  # noqa: BLE001 - flex compile can fail; must not crash import
 def _can_fuse_flex():
     if not torch.cuda.is_available() or torch.version.hip is not None:
         return False  # FlexAttention's fused Triton path is validated on CUDA, not ROCm
+    if importlib.util.find_spec("triton") is None:
+        return False  # torch.compile(flex_attention) needs Triton (not available on native Windows)
     try:
         cap = torch.cuda.get_device_capability(torch.cuda.current_device())
     except RuntimeError:
@@ -50,13 +53,35 @@ def _resolve_attn_impl(backend: str, flex_import_ok: bool, can_fuse: bool) -> st
 
 ATTN_IMPL = _resolve_attn_impl(_ATTN_BACKEND, _FLEX_IMPORT_OK, _can_fuse_flex())
 
+def _unwrap_reference(fn):
+    """The pure-PyTorch reference implementation of a transformers kernel function.
+
+    transformers may decorate these kernels (``use_kernel_func_from_hub_with_fallback``) so that, as soon as the
+    package they name imports successfully, calls dispatch to its Triton/CUDA kernels regardless of whether a GPU
+    is actually usable (on CPU-only machines the launch fails with "0 active drivers"). Each ``functools.wraps``
+    level links ``__wrapped__`` to the function it wraps; following the chain to the bottom restores the reference
+    implementation written in transformers itself.
+    """
+    while hasattr(fn, "__wrapped__"):
+        fn = fn.__wrapped__
+    return fn
+
+
 try:
     from fla.ops.gated_delta_rule import (
         chunk_gated_delta_rule,
         fused_recurrent_gated_delta_rule,
     )
 
-    DELTA_RULE_BACKEND = "fla"
+    if not torch.cuda.is_available():  # the fla kernels are Triton/CUDA-only; without a GPU they fail to launch
+        # also unwrap the transformers-side imports above: their hub-kernel wrapper resolves to fla whenever
+        # `import fla` succeeds, silently shadowing any PyTorch fallback below
+        chunk_gated_delta_rule = None
+        fused_recurrent_gated_delta_rule = None
+        torch_chunk_gated_delta_rule = _unwrap_reference(torch_chunk_gated_delta_rule)
+        torch_recurrent_gated_delta_rule = _unwrap_reference(torch_recurrent_gated_delta_rule)
+
+    DELTA_RULE_BACKEND = "fla" if chunk_gated_delta_rule is not None else "torch_fallback"
 except ImportError:
     chunk_gated_delta_rule = None
     fused_recurrent_gated_delta_rule = None

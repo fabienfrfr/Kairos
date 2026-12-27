@@ -1,0 +1,274 @@
+{
+ "complete": true,
+ "step": 300,
+ "config": {
+  "source": "hf",
+  "spec": "/home/claude/kairos/configs/pretrain_real.yaml",
+  "config": "/tmp/exr/scale/lidar_8ddc0de8ba_s0_n300/config.yaml",
+  "rows": 1,
+  "steps": 300,
+  "batch_size": 1,
+  "lr": 0.008,
+  "seed": 0,
+  "eval_every": 30,
+  "eval_batches": 16,
+  "ckpt_every": 75,
+  "progress": true,
+  "budget_s": 214.345787525177,
+  "stop_after": null,
+  "work": "/tmp/exr/scale/lidar_8ddc0de8ba_s0_n300",
+  "out": "docs/experiments/results/overfit/scale/lidar_8ddc0de8ba_s0_n300.json",
+  "data": null,
+  "modality": "lidar",
+  "scale_factors": "{\"image_caption\": 2, \"video_caption\": 4, \"lidar\": 8, \"audio_caption\": 32, \"control\": 8}"
+ },
+ "params": {
+  "total": 3818397,
+  "routed_experts": 3342336
+ },
+ "windows": {
+  "train": 1,
+  "heldout": null
+ },
+ "modality_token_share": {
+  "LIDAR": 1.0
+ },
+ "train_tokens": 308,
+ "train_rows": 1,
+ "device": {
+  "device": "cpu",
+  "amp_dtype": "torch.float16",
+  "compiled": false,
+  "torch": "2.15.0+cu132"
+ },
+ "log": [
+  {
+   "step": 0,
+   "train_loss": null,
+   "lr": 0.0,
+   "ce": {
+    "train": {
+     "all": 5.680604934692383,
+     "by_modality": {
+      "LIDAR": 5.680604934692383
+     }
+    },
+    "heldout": {
+     "all": 5.680484771728516,
+     "by_modality": {
+      "LIDAR": 5.680484771728516
+     }
+    }
+   },
+   "elapsed_s": 0.0
+  },
+  {
+   "step": 30,
+   "train_loss": 9.387238200505575,
+   "lr": 0.007945445213610887,
+   "ce": {
+    "train": {
+     "all": 1.8887174129486084,
+     "by_modality": {
+      "LIDAR": 1.8887174129486084
+     }
+    },
+    "heldout": {
+     "all": 1.8995826244354248,
+     "by_modality": {
+      "LIDAR": 1.8995826244354248
+     }
+    }
+   },
+   "elapsed_s": 20.545369386672974
+  },
+  {
+   "step": 60,
+   "train_loss": 4.860243169466655,
+   "lr": 0.007517895004825959,
+   "ce": {
+    "train": {
+     "all": 1.2859342098236084,
+     "by_modality": {
+      "LIDAR": 1.2859342098236084
+     }
+    },
+    "heldout": {
+     "all": 1.2902690172195435,
+     "by_modality": {
+      "LIDAR": 1.2902690172195435
+     }
+    }
+   },
+   "elapsed_s": 38.76248002052307
+  },
+  {
+   "step": 90,
+   "train_loss": 3.6762651125590007,
+   "lr": 0.006709126286502969,
+   "ce": {
+    "train": {
+     "all": 1.1737340688705444,
+     "by_modality": {
+      "LIDAR": 1.1737340688705444
+     }
+    },
+    "heldout": {
+     "all": 1.1911015510559082,
+     "by_modality": {
+      "LIDAR": 1.1911015510559082
+     }
+    }
+   },
+   "elapsed_s": 57.99665427207947
+  },
+  {
+   "step": 120,
+   "train_loss": 2.915231478214264,
+   "lr": 0.005606781698611881,
+   "ce": {
+    "train": {
+     "all": 1.298606038093567,
+     "by_modality": {
+      "LIDAR": 1.298606038093567
+     }
+    },
+    "heldout": {
+     "all": 1.3712694644927979,
+     "by_modality": {
+      "LIDAR": 1.3712694644927979
+     }
+    }
+   },
+   "elapsed_s": 76.94717407226562
+  },
+  {
+   "step": 150,
+   "train_loss": 1.4602695365746816,
+   "lr": 0.004330317381889331,
+   "ce": {
+    "train": {
+     "all": 1.1842005252838135,
+     "by_modality": {
+      "LIDAR": 1.1842005252838135
+     }
+    },
+    "heldout": {
+     "all": 1.539778232574463,
+     "by_modality": {
+      "LIDAR": 1.539778232574463
+     }
+    }
+   },
+   "elapsed_s": 96.27911520004272
+  },
+  {
+   "step": 180,
+   "train_loss": 1.014044354359309,
+   "lr": 0.0030180580514368067,
+   "ce": {
+    "train": {
+     "all": 0.6033809185028076,
+     "by_modality": {
+      "LIDAR": 0.6033809185028076
+     }
+    },
+    "heldout": {
+     "all": 0.9235851764678955,
+     "by_modality": {
+      "LIDAR": 0.9235851764678955
+     }
+    }
+   },
+   "elapsed_s": 117.9323046207428
+  },
+  {
+   "step": 210,
+   "train_loss": 0.42553362598021827,
+   "lr": 0.0018122073675102945,
+   "ce": {
+    "train": {
+     "all": 0.09086950868368149,
+     "by_modality": {
+      "LIDAR": 0.09086950868368149
+     }
+    },
+    "heldout": {
+     "all": 0.7871169447898865,
+     "by_modality": {
+      "LIDAR": 0.7871169447898865
+     }
+    }
+   },
+   "elapsed_s": 139.44396114349365
+  },
+  {
+   "step": 240,
+   "train_loss": 0.5329014174640179,
+   "lr": 0.0008434379624144267,
+   "ce": {
+    "train": {
+     "all": 0.07408972829580307,
+     "by_modality": {
+      "LIDAR": 0.07408972829580307
+     }
+    },
+    "heldout": {
+     "all": 1.0346930027008057,
+     "by_modality": {
+      "LIDAR": 1.0346930027008057
+     }
+    }
+   },
+   "elapsed_s": 158.58843302726746
+  },
+  {
+   "step": 270,
+   "train_loss": 0.5351542849093676,
+   "lr": 0.00021673103319746155,
+   "ce": {
+    "train": {
+     "all": 0.06861110031604767,
+     "by_modality": {
+      "LIDAR": 0.06861110031604767
+     }
+    },
+    "heldout": {
+     "all": 0.9904356002807617,
+     "by_modality": {
+      "LIDAR": 0.9904356002807617
+     }
+    }
+   },
+   "elapsed_s": 176.48105669021606
+  },
+  {
+   "step": 300,
+   "train_loss": 0.5728376440703868,
+   "lr": 0.0,
+   "ce": {
+    "train": {
+     "all": 0.06748630851507187,
+     "by_modality": {
+      "LIDAR": 0.06748630851507187
+     }
+    },
+    "heldout": {
+     "all": 0.9905139803886414,
+     "by_modality": {
+      "LIDAR": 0.9905139803886414
+     }
+    }
+   },
+   "elapsed_s": 196.15737009048462
+  }
+ ],
+ "scale": {
+  "image_caption": 2,
+  "video_caption": 4,
+  "lidar": 8,
+  "audio_caption": 32,
+  "control": 8
+ },
+ "seconds": 196.42218708992004
+}

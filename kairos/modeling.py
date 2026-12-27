@@ -70,6 +70,9 @@ class KairosConfig(PretrainedConfig):
         # ratio-based, scales with d_model; None -> 1 (depthwise, current default)
         self.codec_conv_channels_per_group = kwargs.get("codec_conv_channels_per_group", None)
         self.predict_octet_family = kwargs.get("predict_octet_family", True)
+        # Opt-in fixes found on the single-scale memorization probe; the defaults keep older checkpoints unchanged.
+        self.codec_mixer_residual = kwargs.get("codec_mixer_residual", False)  # conv-mode mixers add to their input
+        self.absolute_positions = kwargs.get("absolute_positions", False)  # unit-RMS embeddings + learned positions
         self.num_octet_families = kwargs.get("num_octet_families", 18)  # match KairosTokenizer
 
         # id 0 (text) stays finest; higher ids default to coarser scales, never scale 0 alone
@@ -213,25 +216,25 @@ class KairosMultiCache(DynamicCache):
 
 
 class KairosMemoryGate(nn.Module):
-    """Cross-attention gate over a low-rank bottleneck; blends state_t with a memory bank."""
+    """Non-expansive convex gate over a memory bank: low-rank scores mix the real memory states convexly, then a sigmoid blends with state_t."""
 
     def __init__(self, state_dim, bottleneck_dim=None):
         super().__init__()
         self.bottleneck_dim = bottleneck_dim or max(8, round(math.sqrt(state_dim) / 4))
-        self.down = nn.Linear(state_dim, self.bottleneck_dim)
-        self.up = nn.Linear(self.bottleneck_dim, state_dim)
-        self.context_attn = nn.MultiheadAttention(self.bottleneck_dim, num_heads=1, batch_first=True)
+        self.down = nn.Linear(state_dim, self.bottleneck_dim, bias=False)
+        self.score = nn.Linear(self.bottleneck_dim, 1, bias=False)
+        self.gate_logit = nn.Parameter(torch.zeros(()))
 
     def forward(self, state_t, memory=None):
-        """state_t: (B, D). memory: (M, D) or None. Returns (B, D)."""
+        """state_t: (B, D). memory: (M, D) or None. Returns (B, D) with state_t's dtype."""
         if memory is None or memory.size(0) == 0:
             return state_t
         if memory.size(0) == 1:
             return memory[0].expand_as(state_t).contiguous()
-        q = self.down(state_t).unsqueeze(1)
-        kv = torch.cat([q, self.down(memory).unsqueeze(0).expand(state_t.size(0), -1, -1)], dim=1)
-        out, _ = self.context_attn(q, kv, kv)
-        return self.up(out.squeeze(1))
+        weights = torch.softmax(self.score(self.down(memory)).squeeze(-1), dim=0)  # (M,), sums to 1
+        mixed = torch.einsum("m,md->d", weights.float(), memory.float()).to(memory.dtype)
+        g = torch.sigmoid(self.gate_logit)
+        return ((1.0 - g) * state_t + g * mixed.expand_as(state_t)).to(state_t.dtype)
 
 
 def gate_memory_bank(model, memory_caches: list, batch_size: int) -> "KairosMultiCache":
@@ -251,7 +254,7 @@ def gate_memory_bank(model, memory_caches: list, batch_size: int) -> "KairosMult
                     parts.append(s.reshape(s.shape[0], -1))
             if not parts:
                 continue
-            memory = torch.cat(parts, dim=0)
+            memory = torch.nan_to_num(torch.cat(parts, dim=0), nan=0.0, posinf=0.0, neginf=0.0)
             state_t = memory.new_zeros(batch_size, memory.shape[1])
             blended = gate(state_t, memory)
             new_cache.caches[scale_idx].ssm_caches[layer_idx] = blended.reshape(batch_size, *per_row_shape)
@@ -408,6 +411,21 @@ class KairosBackbone(nn.Module):
         return self.norm(x)
 
 
+class KairosPositions(nn.Module):
+    """Learned absolute position table, added to embeddings rescaled to unit RMS."""
+
+    def __init__(self, max_positions: int, d_model: int):
+        super().__init__()
+        self.weight = nn.Parameter(torch.randn(max_positions, d_model))
+
+    def forward(self, h, offset: int = 0):
+        end = offset + h.shape[1]
+        if end > self.weight.shape[0]:
+            raise ValueError(f"sequence reaches position {end}, above max_position_embeddings={self.weight.shape[0]}")
+        rms = h.pow(2).mean(-1, keepdim=True).add(1e-12).sqrt()
+        return h / rms + self.weight[offset:end].to(h.dtype)
+
+
 class KairosEmbedding(nn.Module):
     def __init__(self, vocab_size: int, d_model: int, num_octet_families: int = 0):
         super().__init__()
@@ -430,12 +448,15 @@ class KairosEmbedding(nn.Module):
 class OutputHead(nn.Module):
     """Predicts the token stream; optionally an auxiliary octet-family id too (see below)."""
 
-    def __init__(self, embedding: KairosEmbedding, num_octet_families: int = 0):
+    def __init__(self, embedding: KairosEmbedding, num_octet_families: int = 0, tie: bool = True):
         super().__init__()
         d_model = embedding.token_embed.embedding_dim
         self.vocab_size = embedding.token_embed.num_embeddings
-        self.token_head = nn.Linear(d_model, self.vocab_size, bias=False)
-        self.token_head.weight = embedding.token_embed.weight
+        self.token_head = nn.Linear(d_model, self.vocab_size, bias=not tie)
+        if tie:
+            self.token_head.weight = embedding.token_embed.weight
+        else:
+            self.token_head.own_weight = True  # read by `_init_weights`
         self.octet_head = nn.Linear(d_model, num_octet_families) if num_octet_families > 0 else None
 
     def forward(self, h):
@@ -496,6 +517,13 @@ class CodecOutput:
     length: int
 
 
+class ResidualSequential(nn.Sequential):
+    """`x + layers(x)`, with the same parameter names as `nn.Sequential`."""
+
+    def forward(self, x):
+        return x + super().forward(x)
+
+
 class PyramidalCodec(nn.Module):
     """Multi-scale encode/decode: mode='patch' (nn.Linear per scale) or 'conv' (cuDNN, faster)."""
 
@@ -508,12 +536,14 @@ class PyramidalCodec(nn.Module):
         norm_eps=1e-6,
         mixer_rank=None,
         conv_channels_per_group=None,
+        mixer_residual=False,
     ):
         super().__init__()
         assert mode in ("patch", "conv"), f"mode must be 'patch' or 'conv', got {mode!r}"
         self.stride = stride
         self.num_scales = num_scales
         self.mode = mode
+        self.mixer_residual = mixer_residual
         self.patch_sizes = [stride ** (level + 1) for level in range(num_scales)]
         # bottleneck mixer: O(2*r*d) instead of a dense 1x1 conv's O(d^2), same full mixing
         self.mixer_rank = mixer_rank if mixer_rank is not None else max(8, d_model // 4)
@@ -540,7 +570,8 @@ class PyramidalCodec(nn.Module):
     def _make_bottleneck_mixer(self, d_model):
         """Rank-r channel mixer: full mixing at O(2rd) not O(d^2); GELU keeps a real bottleneck."""
         r = self.mixer_rank
-        return nn.Sequential(
+        container = ResidualSequential if self.mixer_residual else nn.Sequential
+        return container(
             nn.Conv1d(d_model, r, kernel_size=1, bias=True),
             nn.GELU(),
             nn.Conv1d(r, d_model, kernel_size=1, bias=True),
@@ -648,6 +679,7 @@ class KairosDiffusionFM(PreTrainedModel, KairosDiffusionGenerationMixin):
             norm_eps=config.rms_norm_eps,
             mixer_rank=getattr(config, "codec_mixer_rank", None),
             conv_channels_per_group=getattr(config, "codec_conv_channels_per_group", None),
+            mixer_residual=getattr(config, "codec_mixer_residual", False),
         )
         self.router = KairosScaleRouter(config.modality_scales)
         if vocab_size is None:
@@ -672,18 +704,32 @@ class KairosDiffusionFM(PreTrainedModel, KairosDiffusionGenerationMixin):
             self.memory_gate = None
         self.rotary = KairosRotaryEmbedding(config, config.head_dim)
         self.norm = KairosNorm(config.hidden_size, eps=config.rms_norm_eps)
-        self.lm_head = OutputHead(self.embedding, num_octet_families=n_octet)
+        self.lm_head = OutputHead(
+            self.embedding, num_octet_families=n_octet, tie=getattr(config, "tie_word_embeddings", True)
+        )
+        self.positions = (
+            KairosPositions(config.max_position_embeddings, config.hidden_size)
+            if getattr(config, "absolute_positions", False)
+            else None
+        )
         self.post_init()  # triggers _init_weights on every submodule/parameter
 
     def _init_weights(self, module):
         """Every PreTrainedModel subclass must define this (the base class default is a."""
         std = self.config.initializer_range
-        if isinstance(module, nn.Linear):
+        if isinstance(module, nn.Linear) and getattr(module, "own_weight", False):
+            # wider than initializer_range: the untied head learned much faster with PyTorch's default scale
+            bound = module.in_features**-0.5
+            module.weight.data.uniform_(-bound, bound)
+            module.bias.data.zero_()
+        elif isinstance(module, nn.Linear):
             module.weight.data.normal_(mean=0.0, std=std)
             if module.bias is not None:
                 module.bias.data.zero_()
         elif isinstance(module, nn.Embedding):
             module.weight.data.normal_(mean=0.0, std=std)
+        elif isinstance(module, KairosPositions):
+            module.weight.data.normal_(mean=0.0, std=1.0)
 
     def forward(
         self,
@@ -703,6 +749,14 @@ class KairosDiffusionFM(PreTrainedModel, KairosDiffusionGenerationMixin):
         if modality_ids is None:
             modality_ids = torch.full_like(x, self.config.text_modality_id)
         h = self.embedding(token_ids=x, family_ids=family_ids)
+        if self.positions is not None:
+            # tokens already streamed: cached patches of a scale times its patch size
+            seen = [
+                cache_params.get(i).get_total_seen(0) * patch
+                for i, patch in enumerate(self.codec.patch_sizes)
+                if cache_params is not None and cache_params.get(i) is not None
+            ]
+            h = self.positions(h, offset=max(seen, default=0))
         if self_conditioning_logits is not None:
             probs = torch.softmax(self_conditioning_logits, dim=-1)
             h = h + (probs @ self.embedding.token_embed.weight).to(h.dtype)

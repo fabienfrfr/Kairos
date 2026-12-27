@@ -5,21 +5,27 @@ on:
     branches: ["**"] # every branch, not just main
   pull_request: # also covers fork PRs, which "push" alone can't see
 
+env:
+  PYTHONHASHSEED: "0" # stable set/dict ordering across runs
+  TOKENIZERS_PARALLELISM: "false" # no fork-after-parallelism warnings or hangs
+  HF_HUB_DISABLE_TELEMETRY: "1"
+
 jobs:
   lint:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v4
-      - run: uv sync --group dev
-      - run: uv run ruff check .
+      - run: uv run --only-group dev ruff check . # lint needs no torch at all
 
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0 # full history: setuptools_scm needs tags to compute a version
       - uses: astral-sh/setup-uv@v4
-      - run: uv sync --group dev
-      - run: uv run pytest -q --cov=kairos --cov-report=term-missing
+      - run: uv sync --extra cpu --no-group cuda # CPU-only torch: runners have no GPU
+      - run: uv run --extra cpu --no-group cuda pytest -q --cov=kairos --cov-report=term-missing

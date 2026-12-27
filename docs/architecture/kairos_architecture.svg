@@ -157,18 +157,8 @@
      class="b"
      text-anchor="middle"
      id="text6">Embedding</text>
-  <circle
-     cx="374.0"
-     cy="81.0"
-     r="8"
-     fill="#8a6bb0"
-     id="circle6" />
-  <text
-     x="374.0"
-     y="84.6"
-     class="bd"
-     text-anchor="middle"
-     id="text7">1</text>
+  
+  
   <rect
      x="400.0"
      y="28.0"
@@ -190,7 +180,7 @@
      y="64.0"
      class="n"
      text-anchor="middle"
-     id="text9">one encoder per scale</text>
+     id="text9">one encoder per scale; mixers: x + mixer(x)</text>
   <circle
      cx="690.0"
      cy="38.0"
@@ -455,19 +445,9 @@
      y="123.0"
      class="nn"
      text-anchor="middle"
-     id="text31">norm + tied</text>
-  <circle
-     cx="1348.0"
-     cy="81.0"
-     r="8"
-     fill="#8a6bb0"
-     id="circle31" />
-  <text
-     x="1348.0"
-     y="84.6"
-     class="bd"
-     text-anchor="middle"
-     id="text32">1</text>
+     id="text31">norm + own weights</text>
+  
+  
   <rect
      x="1374.0"
      y="71.0"
@@ -1114,4 +1094,4 @@
      style="fill:#0055d4;fill-opacity:1;stroke:#d88a2a;stroke-width:2;stroke-dasharray:none;marker-start:url(#ArrowWideHeavy);marker-end:url(#ArrowWideHeavy);stroke-dashoffset:0"
      d="M 420,365 H 610"
      id="path100" />
-</svg>
+<text x="329" y="124" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#b4461f">+ position</text></svg>

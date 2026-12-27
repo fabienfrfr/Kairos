@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import datetime
+import importlib.util
 import itertools
 import json
 import math
@@ -38,12 +39,28 @@ from .dataset import (
     plot_tokenized_row,
     preview_tokenized_examples,
 )
+from .metrics import MetricsLog, plain_ce_by_modality, unigram_floors
 from .modeling import KairosConfig, KairosDiffusionFM, KairosMultiCache, gate_memory_bank
+from .stability import (
+    NonFinitePolicy,
+    cache_is_finite,
+    optimizer_step,
+    sanitize_cache,
+    step_consensus,
+    warn_skipped,
+)
 from .tokenizer import KairosTokenizer, Modality
 from .trainer import (
+    FLOW_PATHS,
+    MASK_SAMPLINGS,
+    NOISE_KINDS,
+    OPTIMIZERS,
     KairosDiffusionTrainer,
     compute_masked_diffusion_losses,
+    dfm_euler_step,
     make_diffusion_mask,
+    make_optimizer,
+    make_scheduler,
     stage_mask_schedule,
     update_moe_bias,
 )
@@ -70,6 +87,7 @@ class DataConfig:
     stride: int = 3
     batch_size: int = 8
     shuffle: bool = True
+    seed: int = 0  # shuffle seed: the order of an epoch is a pure function of (seed, epoch), which a resume relies on
     drop_last: bool = True
     pack: bool = False  # concatenate examples before windowing (see KairosPretrainingDataset)
     # None: min(4, os.cpu_count()-1) if batch_size > 1 else 0; override (e.g. 0) if memory-tight.
@@ -78,9 +96,72 @@ class DataConfig:
     modality_scale_factors: dict | None = None
 
 
+class _SeededSampler(torch.utils.data.Sampler):
+    """Single-process shuffling whose order is a pure function of (seed, epoch), so a resumed run sees the same batches."""
+
+    def __init__(self, size: int, seed: int = 0, shuffle: bool = True):
+        self.size, self.seed, self.shuffle, self.epoch = size, seed, shuffle, 0
+
+    def set_epoch(self, epoch: int) -> None:
+        self.epoch = epoch
+
+    def __iter__(self):
+        if not self.shuffle:
+            return iter(range(self.size))
+        generator = torch.Generator()
+        generator.manual_seed(self.seed * 1_000_003 + self.epoch)
+        return iter(torch.randperm(self.size, generator=generator).tolist())
+
+    def __len__(self) -> int:
+        return self.size
+
+
+def _seed_everything(seed: int) -> None:
+    """Seeds python, numpy and torch: the data building and the initialization used the unseeded global generators."""
+    import numpy as np
+
+    random.seed(seed)
+    np.random.seed(seed % 2**32)
+    torch.manual_seed(seed)  # also seeds every CUDA device
+
+
+def _numpy_state(state: tuple) -> tuple:
+    """numpy's generator state with the key array as a list, so torch.load(weights_only=True) accepts it."""
+    return (state[0], state[1].tolist(), *state[2:])
+
+
+def _rng_state() -> dict:
+    """Every random generator a training step draws from (masks, dropout, noise)."""
+    import numpy as np
+
+    return {
+        "torch": torch.get_rng_state(),
+        "cuda": torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None,
+        "python": random.getstate(),
+        "numpy": _numpy_state(np.random.get_state()),
+    }
+
+
+def _set_rng_state(state: dict) -> None:
+    import numpy as np
+
+    torch.set_rng_state(state["torch"])
+    if state.get("cuda") is not None and torch.cuda.is_available():
+        torch.cuda.set_rng_state_all(state["cuda"])
+    random.setstate(state["python"])
+    name, keys, *rest = state["numpy"]
+    np.random.set_state((name, np.array(keys, dtype=np.uint32), *rest))
+
+
 @dataclass
 class TrainConfig:
     lr: float = 3e-4
+    optimizer: str = "adamw"  # adamw, or muon_hybrid (Muon on 2D backbone matrices, AdamW elsewhere)
+    weight_decay: float = 0.01  # decoupled; applied by both optimizers
+    adam_betas: tuple = (0.9, 0.999)  # AdamW part
+    warmup_frac: float = 0.0  # linear warmup share of the total steps before the cosine decay
+    mask_sampling: str = "uniform"  # uniform, stratified or antithetic draws of the noise level t
+    noise_kind: str = "uniform"  # corruption: uniform random byte or an explicit <MASK> token
     # epochs (deprecated): if set, means diffusion_epochs=epochs, mae/transition=0.
     epochs: int | None = None
     # single-pipeline MAE -> transition -> diffusion; see trainer.stage_mask_schedule
@@ -88,15 +169,26 @@ class TrainConfig:
     transition_epochs: int = 1  # stage 2: linear ramp from the MAE values to the diffusion targets
     diffusion_epochs: int = 1  # stage 3: full masked-diffusion at mask_p_max/mask_reweight
     save_every: int = 200
-    last_ckpt_every: int = 20  # how often last.pt (resume point)
+    last_ckpt_every: int = 20  # deprecated: last.pt is now rewritten at every step; kept for config compatibility
     eval_every: int = 0  # explicit step-based cadence; 0 = derive from eval_every_epochs instead
     eval_every_epochs: float | None = 0.5  # cadence in epochs; ignored if eval_every > 0
     eval_at_start: bool = True  # also evaluate once before the first training step
+    seed: int = (
+        0  # seeds python, numpy and torch when the pipeline is built (same data and initial weights at every launch)
+    )
+    max_steps: int | None = (
+        None  # stop after this many optimizer steps; the run stays resumable (smoke tests, time boxes)
+    )
+    plain_ce_batches: int = (
+        0  # >0: each eval point also logs the plain CE by modality on this many training and unseen batches
+    )
+    floor_windows: int = 2000  # windows used to fit and score the unigram floors logged at the start of a fresh run
     eval_batches: int = 2  # eval batches per evaluation, capped; keep small
     grad_clip: float = 1.0
     mask_eps: float = 1e-3  # floor of masked-diffusion rate p; CE/p variance grows as this shrinks
     mask_p_max: float = 1.0  # diffusion-stage (target) ceiling of p
     mask_reweight: bool = True  # diffusion-stage (target): divide CE by p
+    mask_path: str = "linear"  # DFM scheduler of p (linear or cubic); see trainer.FLOW_PATHS
     mask_reweight_clip: float | None = 3.0  # caps 1/p weight; bounds variance from rare low-p rows
     mask_mae_p_max: float = 0.3  # MAE-stage fixed-ish corruption ceiling (cheap/stable to optimize)
     mask_mae_reweight: bool = False  # MAE-stage: plain CE, no 1/p variance blowup
@@ -130,6 +222,15 @@ class TrainConfig:
                 "TrainConfig needs at least one epoch: mae_epochs + transition_epochs + "
                 f"diffusion_epochs must be > 0, got {self.epochs}"
             )
+        self.adam_betas = tuple(self.adam_betas)
+        if self.optimizer not in OPTIMIZERS:
+            raise ValueError(f"TrainConfig.optimizer must be one of {OPTIMIZERS}, got {self.optimizer!r}")
+        if self.noise_kind not in NOISE_KINDS:
+            raise ValueError(f"TrainConfig.noise_kind must be one of {NOISE_KINDS}, got {self.noise_kind!r}")
+        if self.mask_sampling not in MASK_SAMPLINGS:
+            raise ValueError(f"TrainConfig.mask_sampling must be one of {MASK_SAMPLINGS}, got {self.mask_sampling!r}")
+        if self.mask_path not in FLOW_PATHS:
+            raise ValueError(f"TrainConfig.mask_path must be one of {sorted(FLOW_PATHS)}, got {self.mask_path!r}")
         if self.amp_dtype is not None and self.amp_dtype not in ("bf16", "fp16"):
             raise ValueError(f"TrainConfig.amp_dtype must be None, 'bf16', or 'fp16', got {self.amp_dtype!r}")
 
@@ -176,13 +277,14 @@ def _resolve_amp_dtype(amp_dtype_override: str | None, bf16_supported: bool) -> 
 
 def _compile_backend_available() -> bool:
     """Whether torch.compile should be attempted; a seam tests can monkeypatch for CPU."""
-    return torch.cuda.is_available()
+    return torch.cuda.is_available() and importlib.util.find_spec("triton") is not None
 
 
 def init_distributed() -> bool:
     """Initializes the torch.distributed process group from torchrun env vars; True if DDP."""
     if dist.is_available() and not dist.is_initialized() and "WORLD_SIZE" in os.environ:
-        backend = "nccl" if torch.cuda.is_available() else "gloo"
+        # NCCL is the fast path, but some Windows CUDA builds ship without it; gloo still works
+        backend = "nccl" if torch.cuda.is_available() and dist.is_nccl_available() else "gloo"
         dist.init_process_group(backend=backend, timeout=datetime.timedelta(minutes=30))
         return True
     return False
@@ -264,6 +366,9 @@ class KairosMultimodalPipeline:
         self.dataset: KairosPretrainingDataset | None = None
         self.loader: DataLoader | None = None
         self.eval_loader: DataLoader | None = None
+        self.eval_dataset = None
+        self.metrics = MetricsLog(None)  # replaced by a file log in train(); see kairos/metrics.py
+        self._probe_loader_cache: DataLoader | None = None
         self.optimizer: torch.optim.Optimizer | None = None
         self.scheduler: torch.optim.lr_scheduler.LRScheduler | None = None
         self.hf_trainer: KairosDiffusionTrainer | None = None
@@ -288,11 +393,20 @@ class KairosMultimodalPipeline:
         self.eval_log_rows: list[dict] = []
         self.best_loss: float = float("inf")
         self.best_eval_loss: float = float("inf")
+        # stage-independent best-criterion: plain CE (linear path, no reweight), comparable across curriculum stages.
+        # Candidates are gated to the diffusion stage (_diffusion_start): an early MAE-phase low is never selected.
+        self.best_plain_ce: float = float("inf")
+        self._diffusion_start: int | None = None
+        self._current_epoch: int = 1
         self.global_step: int = 0
-        self.skipped_nonfinite_steps: int = 0
-        self.nan_log: list[dict] = []
-        self._last_nonfinite_batch: dict | None = None
+        self.stability = NonFinitePolicy(train_config.max_consecutive_nan)
         self.curriculum_bounds: tuple[int, int] | None = None  # (mae_steps, transition_steps), set below
+        self._cursor: tuple[int, float] = (
+            0,
+            0.0,
+        )  # (batches consumed, summed loss) of the running epoch, saved with each checkpoint
+        self._resume: dict | None = None  # position and RNG of the checkpoint a run resumes from
+        self._tokens_seen = 0  # tokens of the optimizer steps taken in this process, for the metrics log
 
         # background disk writes for the frequent resumable checkpoint; see _save()/_flush_checkpoint_writes()
         self._ckpt_executor = ThreadPoolExecutor(max_workers=1)
@@ -373,6 +487,9 @@ class KairosMultimodalPipeline:
     def build(self) -> KairosMultimodalPipeline:
         """Wires up dataset, model, optimizer, scheduler, and (if resuming later) the checkpoint."""
         dc, tc = self.data_config, self.train_config
+        _seed_everything(
+            tc.seed
+        )  # the dataset, the initial weights and the masks are the same at every launch of a run
 
         self.distributed = init_distributed()
         if torch.cuda.is_available():
@@ -385,23 +502,26 @@ class KairosMultimodalPipeline:
             self.rank = int(os.environ.get("RANK", "0"))
             self.local_rank = int(os.environ.get("LOCAL_RANK", "0"))
             if torch.cuda.is_available():
-                torch.cuda.set_device(self.local_rank)
-                self.device = f"cuda:{self.local_rank}"
+                # share GPUs when there are more ranks than devices; DDP still syncs every rank
+                self.gpu_index = self.local_rank % max(torch.cuda.device_count(), 1)
+                torch.cuda.set_device(self.gpu_index)
+                self.device = f"cuda:{self.gpu_index}"
             if not dist.is_initialized():
                 raise RuntimeError("distributed env present but process group failed to initialize")
 
         self.dataset = self._build_dataset()
         num_workers = self._num_workers
-        train_sampler = None
         if self.distributed:
             train_sampler = DistributedSampler(
-                self.dataset, num_replicas=self.world_size, rank=self.rank, shuffle=dc.shuffle
+                self.dataset, num_replicas=self.world_size, rank=self.rank, shuffle=dc.shuffle, seed=dc.seed
             )
+        else:
+            train_sampler = _SeededSampler(len(self.dataset), dc.seed, dc.shuffle)
         self._train_sampler = train_sampler
         self.loader = DataLoader(
             self.dataset,
             batch_size=dc.batch_size,
-            shuffle=False if self.distributed else dc.shuffle,
+            shuffle=False,
             sampler=train_sampler,
             drop_last=dc.drop_last,
             num_workers=num_workers,
@@ -412,6 +532,7 @@ class KairosMultimodalPipeline:
 
         if self.eval_data_config is not None:
             eval_dataset = self._build_dataset(self.eval_data_config)
+            self.eval_dataset = eval_dataset
             eval_sampler = None
             if self.distributed:
                 eval_sampler = DistributedSampler(
@@ -443,7 +564,7 @@ class KairosMultimodalPipeline:
             forward_module = torch.compile(self.model) if should_compile else self.model
             self.model_forward = DDP(
                 forward_module,
-                device_ids=[self.local_rank] if torch.cuda.is_available() else None,
+                device_ids=[self.gpu_index] if torch.cuda.is_available() else None,
                 find_unused_parameters=True,
             )
         else:
@@ -458,9 +579,9 @@ class KairosMultimodalPipeline:
             self.model_forward = torch.compile(self.model) if should_compile else self.model
         # separate compiled instance: keeps eval's no_grad() from forcing train's graph to recompile
         self.eval_forward = torch.compile(self.model) if should_compile else self.model_forward
-        self.optimizer = torch.optim.AdamW(self.model.parameters(), lr=tc.lr, fused=torch.cuda.is_available())
+        self.optimizer = make_optimizer(self.model, tc.optimizer, tc.lr, tc.weight_decay, tc.adam_betas)
         n_steps = max(1, tc.epochs * len(self.loader))
-        self.scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(self.optimizer, T_max=n_steps)
+        self.scheduler = make_scheduler(self.optimizer, n_steps, tc.warmup_frac)
 
         run_dir = Path(tc.run_dir)
         self.ckpt_dir = run_dir / "checkpoints"
@@ -476,6 +597,9 @@ class KairosMultimodalPipeline:
         self.hf_trainer.mask_eps = tc.mask_eps
         self.hf_trainer.mask_p_max = tc.mask_p_max
         self.hf_trainer.mask_reweight = tc.mask_reweight
+        self.hf_trainer.mask_path = tc.mask_path
+        self.hf_trainer.mask_sampling = tc.mask_sampling
+        self.hf_trainer.noise_kind = tc.noise_kind
         self.hf_trainer.mask_reweight_clip = tc.mask_reweight_clip
         self.hf_trainer.octet_loss_weight = tc.octet_loss_weight
         self.hf_trainer.self_conditioning_prob = tc.self_conditioning_prob
@@ -805,19 +929,101 @@ class KairosMultimodalPipeline:
         row = {"step": step, "loss": eval_loss, "batches": local_count}
         self.eval_log_rows.append(row)
         self.writer.add_scalar("eval/loss", eval_loss, step)
+        self._log_eval_metrics(step, row)
         return row
 
+    def _probe_loader(self) -> DataLoader:
+        """A fixed random subset of the training windows, in its own loader so it never disturbs the training iterator."""
+        if self._probe_loader_cache is None:
+            n = min(len(self.dataset), self.train_config.plain_ce_batches * self.data_config.batch_size)
+            order = torch.randperm(len(self.dataset), generator=torch.Generator().manual_seed(0))[:n].tolist()
+            self._probe_loader_cache = DataLoader(
+                torch.utils.data.Subset(self.dataset, order), batch_size=self.data_config.batch_size, shuffle=False
+            )
+        return self._probe_loader_cache
+
+    def _log_eval_metrics(self, step: int, row: dict) -> None:
+        record = {"step": step, "eval_loss": row["loss"], "eval_batches": row["batches"]}
+        n = self.train_config.plain_ce_batches
+        if n > 0:
+            record["plain_ce"] = {
+                "train": plain_ce_by_modality(self, self._probe_loader(), n),
+                "heldout": plain_ce_by_modality(self, self.eval_loader, n),
+            }
+            # best.pt picks the lowest plain CE among evaluations in the diffusion stage: held-out first
+            # (generalization), training windows as fallback — both stay comparable when the curriculum switches stages,
+            # unlike raw loss; earlier MAE/transition evaluations never take the slot (see `in_diffusion` below)
+            criterion = record["plain_ce"]["heldout"].get("all")
+            if criterion is None:
+                criterion = record["plain_ce"]["train"].get("all")
+            # only diffusion-stage weights are valid best.pt candidates: the MAE/transition losses run on a different
+            # objective, so their (lower) plain CE must not win the slot — until that stage actually starts, nothing moves
+            in_diffusion = self._diffusion_start is None or step >= self._diffusion_start
+            if in_diffusion and isinstance(criterion, (int, float)) and criterion < self.best_plain_ce:
+                self.best_plain_ce = float(criterion)
+                self._save(self.ckpt_dir / "best.pt", criterion, self._current_epoch, wait=False)
+                tc = self.train_config
+                if tc.hub_repo_id and tc.hub_push_every_ckpt:
+                    self._flush_checkpoint_writes()  # an in-flight last.pt write must not race the best rewrite
+                    self._push_checkpoint_to_hub(self.ckpt_dir / "best.pt")
+        if torch.cuda.is_available():
+            record["gpu_peak_mb"] = torch.cuda.max_memory_allocated() / 2**20
+        self.metrics.event("eval", **record)
+
+    def _log_start(self, start_epoch: int, resumed: bool, total_steps: int) -> None:
+        """First record of every launch: where it starts, what it trains on, and (fresh runs) the unigram floors."""
+        tc = self.train_config
+        record = {
+            "resumed": resumed,
+            "step": self.global_step,
+            "epoch": start_epoch,
+            "total_steps": total_steps,
+            "steps_per_epoch": len(self.loader),
+            "windows": len(self.dataset),
+            "eval_windows": len(self.eval_dataset) if self.eval_dataset is not None else 0,
+            "batch_size": self.data_config.batch_size,
+            "max_len": self.data_config.max_len,
+            "parameters": sum(p.numel() for p in self.model.parameters()),
+            "train_config": asdict(tc),
+        }
+        if not resumed and tc.plain_ce_batches > 0 and self.eval_dataset is not None:
+            record["unigram_floors"] = unigram_floors(
+                self.dataset, self.eval_dataset, len(self.tokenizer), tc.floor_windows
+            )
+        self.metrics.event("start", **record)
+
+    @property
+    def nan_log(self) -> list[dict]:
+        """Every batch dropped for a non-finite loss or cache so far, with its diagnostics."""
+        return self.stability.log
+
+    @property
+    def skipped_nonfinite_steps(self) -> int:
+        """Number of batches this process has dropped because they produced non-finite losses."""
+        return self.stability.skips
+
     # ---------------------------------------------------------- overfit test
-    def _optimizer_step(self, loss: torch.Tensor, optimizer: torch.optim.Optimizer, scheduler) -> None:
-        """AMP backward + grad clip + optimizer/scheduler step, shared by train and overfit_test."""
-        self.scaler.scale(loss).backward()
-        self.scaler.unscale_(optimizer)
-        torch.nn.utils.clip_grad_norm_(self.model.parameters(), max_norm=self.train_config.grad_clip)
-        self.scaler.step(optimizer)
-        self.scaler.update()
-        scheduler.step()
-        if self.model_config.use_moe and self.train_config.moe_bias_update_rate:
-            update_moe_bias(self.model, self.train_config.moe_bias_update_rate)
+    def _optimizer_step(
+        self, loss: torch.Tensor, optimizer: torch.optim.Optimizer, scheduler, sync_ranks: bool = False
+    ) -> bool:
+        """AMP backward + grad clip + optimizer/scheduler step; returns False if grads were non-finite."""
+
+        def moe_bias_tick():
+            if self.model_config.use_moe and self.train_config.moe_bias_update_rate:
+                update_moe_bias(self.model, self.train_config.moe_bias_update_rate)
+
+        applied = optimizer_step(
+            loss,
+            scaler=self.scaler,
+            optimizer=optimizer,
+            scheduler=scheduler,
+            parameters=self.model.parameters(),
+            grad_clip=self.train_config.grad_clip,
+            on_update=moe_bias_tick,
+        )
+        # with DDP the grad sync already spreads NaN across ranks; this consensus still guards
+        # any locally-computed decision (e.g. a clip norm from an unsynced parameter)
+        return step_consensus(applied, self.device) if sync_ranks and self.distributed else applied
 
     def overfit_test(
         self,
@@ -830,6 +1036,7 @@ class KairosMultimodalPipeline:
         mask_reweight: bool | None = None,
         log_every: int = 0,
         freeze_callback=None,
+        heldout: int = 0,
     ) -> list[dict]:
         """Trains on a tiny subset to check memorization, walking the active curriculum stages."""
         self._require_built()
@@ -849,6 +1056,8 @@ class KairosMultimodalPipeline:
         saved_mask_p_max = self.hf_trainer.mask_p_max
         saved_mask_reweight = self.hf_trainer.mask_reweight
 
+        # the seed drives step order, masking noise and the sampling metrics, not only the subset
+        torch.manual_seed(seed)
         tc = self.train_config
         if mask_p_max is not None or mask_reweight is not None:
             # single fixed regime for the whole call, explicitly requested
@@ -884,8 +1093,8 @@ class KairosMultimodalPipeline:
             batch_size=self.data_config.batch_size,
             shuffle=True,
         )
-        opt = torch.optim.AdamW(self.model.parameters(), lr=lr)
-        sch = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=max(1, steps))
+        opt = make_optimizer(self.model, tc.optimizer, lr, tc.weight_decay, tc.adam_betas)
+        sch = make_scheduler(opt, max(1, steps), tc.warmup_frac)
         self.log_rows = []
         self.eval_log_rows = []
         self.best_loss = float("inf")
@@ -926,9 +1135,21 @@ class KairosMultimodalPipeline:
                 if progress_callback is not None:
                     progress_callback(self.global_step, steps, loss_val)
 
+            self.overfit_reference_loss = self._reference_loss(loader)
+            self.overfit_sampling_accuracy = self._sampling_accuracy(loader)
+            self.overfit_heldout_loss = None
+            rest = sorted(set(range(len(self.dataset))) - set(indices))
+            if heldout > 0 and rest:
+                picked = random.Random(seed + 1).sample(rest, min(heldout, len(rest)))
+                held = DataLoader(Subset(self.dataset, picked), batch_size=self.data_config.batch_size, shuffle=True)
+                self.overfit_heldout_loss = self._reference_loss(held)
             first, last = logs[0]["loss"], logs[-1]["loss"]
             tail = sum(r["loss"] for r in logs[-max(1, len(logs) // 10) :]) / max(1, len(logs) // 10)
             print(f"overfit_test: {len(logs)} steps on {n} examples - loss {first:.4f} -> {tail:.4f} (last {last:.4f})")
+            print(f"overfit_test: reference CE (linear, p_max=1, no reweight) {self.overfit_reference_loss:.4f}")
+            print(f"overfit_test: sampling accuracy {self.overfit_sampling_accuracy}")
+            if self.overfit_heldout_loss is not None:
+                print(f"overfit_test: held-out reference CE {self.overfit_heldout_loss:.4f}")
             return logs
         finally:
             self.model.load_state_dict(saved_model)
@@ -944,6 +1165,58 @@ class KairosMultimodalPipeline:
             self.best_eval_loss = saved_best_eval
             self.hf_trainer.mask_p_max = saved_mask_p_max
             self.hf_trainer.mask_reweight = saved_mask_reweight
+
+    def _reference_loss(self, loader, n_batches: int = 20) -> float:
+        # common yardstick across regimes: plain CE, linear path, p ~ U(0, 1), never the training regime
+        trainer = self.hf_trainer
+        saved = (trainer.mask_path, trainer.mask_p_max, trainer.mask_reweight, trainer.mask_sampling)
+        trainer.mask_path, trainer.mask_p_max, trainer.mask_reweight = "linear", 1.0, False
+        trainer.mask_sampling = "uniform"
+        losses = []
+        try:
+            with torch.no_grad():
+                for _ in range(n_batches):
+                    batch = next(iter(loader))
+                    batch = {k: v.to(self.device, non_blocking=True) for k, v in batch.items()}
+                    with self._autocast():
+                        losses.append(trainer.compute_loss(self._forward_model, batch).item())
+        finally:
+            trainer.mask_path, trainer.mask_p_max, trainer.mask_reweight, trainer.mask_sampling = saved
+        return sum(losses) / len(losses)
+
+    def _sampling_accuracy(self, loader, steps=(8, 16)) -> dict[str, float]:
+        # exact-token rate of continuations of memorized rows: DFM Euler sampler vs the entropy-bound generate()
+        batch = {k: v.to(self.device) for k, v in next(iter(loader)).items()}
+        ids, modality = batch["input_ids"], batch.get("modality_ids")
+        prompt = min(32, ids.size(1) // 2)
+        new = min(64, ids.size(1) - prompt, self.model.config.canvas_length)
+        target = ids[:, prompt : prompt + new]
+        vocab, result = self.model.lm_head.vocab_size, {}
+        self.model.eval()
+        try:
+            with torch.no_grad(), self._autocast():
+                for n_steps in steps:
+                    x = ids[:, : prompt + new].clone()
+                    x[:, prompt:] = torch.randint(0, vocab, x[:, prompt:].shape, device=x.device)
+                    for i in range(n_steps):
+                        mod = None if modality is None else modality[:, : x.size(1)]
+                        logits = self.model(decoder_input_ids=x, modality_ids=mod).logits[:, prompt:]
+                        x[:, prompt:] = dfm_euler_step(
+                            x[:, prompt:], logits, i / n_steps, 1.0 / n_steps, self.hf_trainer.mask_path
+                        )
+                    result[f"dfm_{n_steps}"] = (x[:, prompt:] == target).float().mean().item()
+                    generated = [
+                        self.generate(row[:prompt].tolist(), max_new_tokens=new, max_denoising_steps=n_steps, seed=0)
+                        for row in ids
+                    ]
+                    hits = [
+                        torch.tensor(g[prompt : prompt + new], device=ids.device) == target[r]
+                        for r, g in enumerate(generated)
+                    ]
+                    result[f"gen_{n_steps}"] = torch.stack(hits).float().mean().item()
+        finally:
+            self.model.train()
+        return result
 
     # ---------------------------------------------------------------- train
     def _require_built(self):
@@ -975,6 +1248,11 @@ class KairosMultimodalPipeline:
                 setattr(self, key, value)
             return self.log_rows
         tc = self.train_config
+        if len(self.loader) == 0:
+            raise ValueError(
+                f"no training batch: {len(self.dataset)} window(s) < batch_size={self.data_config.batch_size} "
+                "with drop_last=True; add data, lower batch_size or set drop_last=False"
+            )
         self.model.train()
 
         last_ckpt = self.ckpt_dir / "last.pt"
@@ -995,12 +1273,15 @@ class KairosMultimodalPipeline:
                 elif tc.hub_repo_id:
                     ckpt = self._try_resume_from_hub(tc.hub_repo_id)
                     if ckpt is not None:
-                        start_epoch = ckpt.get("epoch", 1)
+                        start_epoch = self._adopt_resume(ckpt)
 
         total_steps = tc.epochs * len(self.loader)
         mae_steps = tc.mae_epochs * len(self.loader)
         transition_steps = tc.transition_epochs * len(self.loader)
         self.curriculum_bounds = (mae_steps, transition_steps)
+        # first step at which the diffusion stage begins (same convention as trainer.stage_name_at); None when the run has no
+        # diffusion stage at all, in which case best.pt falls back to ungated selection
+        self._diffusion_start = None if tc.diffusion_epochs <= 0 else mae_steps + transition_steps
         # eval_every (steps) wins if set explicitly; else derive from eval_every_epochs
         if tc.eval_every > 0:
             eval_every_steps = tc.eval_every
@@ -1008,23 +1289,65 @@ class KairosMultimodalPipeline:
             eval_every_steps = max(1, round(tc.eval_every_epochs * len(self.loader)))
         else:
             eval_every_steps = 0
-        skipped_nonfinite = 0
-        consecutive_nan = 0
         prev_cache = None
         use_memory_gate = getattr(self.model_config, "use_memory_gate", False)
+        skip_baseline = self.stability.skips  # per-call count; the policy itself is process-wide
+        self.stability.max_consecutive_nan = tc.max_consecutive_nan
 
-        if tc.eval_at_start and self.eval_loader is not None:
+        def _skip_nonfinite(loss_val, batch, cache_params, diag, cache_is_bad):
+            nonlocal prev_cache
+            entry = self.stability.record(
+                self.global_step + 1, loss_val, batch, cache_params, diag,
+                cache_nonfinite=use_memory_gate and cache_is_bad,
+            )
+            # never carry a poisoned recurrent state into the next batch
+            prev_cache = None
+            warn_skipped(self.global_step + 1, loss_val, entry)
+            if progress_callback is not None:
+                progress_callback(self.global_step, total_steps, loss_val)
+            if self.stability.consecutive >= tc.max_consecutive_nan:
+                raise RuntimeError(
+                    self.stability.stuck(self.global_step + 1, source=self.locate_nan_source())
+                )
+
+        if self.is_main_process:
+            self.metrics = MetricsLog(self.ckpt_dir.parent / "metrics.jsonl")
+            self._log_start(start_epoch, resumed=start_epoch > 1 or self.global_step > 0, total_steps=total_steps)
+        started = time.time()
+        stopped = finished = False
+        loss_val = float("nan")
+
+        if tc.eval_at_start and self.eval_loader is not None and self.global_step == 0:
             self.evaluate(step=self.global_step)
 
         try:
             for epoch in range(start_epoch, tc.epochs + 1):
                 if self._train_sampler is not None:
                     self._train_sampler.set_epoch(epoch)  # reshuffle per epoch identically on all ranks
-                epoch_loss = 0.0
-                for batch in self.loader:
+                self._current_epoch = epoch
+                epoch_loss, skip = 0.0, 0
+                resume, self._resume = (self._resume, None) if epoch == start_epoch else (None, self._resume)
+                at_epoch_start = resume is not None and resume["epoch_batch"] == 0
+                if at_epoch_start and resume.get("rng") is not None:
+                    _set_rng_state(resume["rng"])  # saved before the epoch's iterator drew its seed: restore first
+                batches = iter(self.loader)
+                if resume is not None and not at_epoch_start:
+                    # same epoch order (seeded), batches already trained on skipped, random state as it was at the save
+                    skip, epoch_loss = resume["epoch_batch"], resume["epoch_loss"]
+                    batches = itertools.islice(batches, skip, None)
+                    if resume.get("rng") is not None:
+                        _set_rng_state(resume["rng"])
+                batches_done = skip
+                for batch in batches:
+                    if tc.max_steps and self.global_step >= tc.max_steps:  # a relaunch with the same limit adds nothing
+                        stopped = True
+                        break
+                    batches_done += 1
+                    self._cursor = (batches_done, epoch_loss)
                     batch = {k: v.to(self.device, non_blocking=True) for k, v in batch.items()}
 
                     cache_params = None
+                    cache_nonfinite = False
                     if use_memory_gate:
                         cur_bsz = batch["input_ids"].size(0)
                         memory_caches = [c for c in (prev_cache, memory_bank) if c is not None]
@@ -1032,6 +1355,7 @@ class KairosMultimodalPipeline:
                             cache_params = gate_memory_bank(self.model, memory_caches, cur_bsz)
                         else:
                             cache_params = KairosMultiCache(self.model_config)
+                        cache_nonfinite = not cache_is_finite(cache_params)
 
                     self.optimizer.zero_grad()
                     # pure function of global_step: resuming mid-curriculum picks the right stage
@@ -1052,40 +1376,23 @@ class KairosMultimodalPipeline:
                         loss_reduced = loss.detach().clone()
                         dist.all_reduce(loss_reduced, op=dist.ReduceOp.SUM)
                         loss_val = float(loss_reduced / self.world_size)
-                    if use_memory_gate:
-                        for scale_cache in cache_params.caches:
-                            for layer_idx, s in enumerate(scale_cache.ssm_caches):
-                                if s is not None:
-                                    scale_cache.ssm_caches[layer_idx] = s.detach()
-                        prev_cache = cache_params
-                    if not math.isfinite(loss_val):
-                        # a corrupted batch can spike the loss; skip it
-                        skipped_nonfinite += 1
-                        consecutive_nan += 1
-                        self._last_nonfinite_batch = batch
-                        diag = getattr(self.hf_trainer, "last_loss_diagnostics", None)
-                        self.nan_log.append({"step": self.global_step + 1, "loss": loss_val, **(diag or {})})
-                        warnings.warn(
-                            f"non-finite loss ({loss_val}) at step {self.global_step + 1}, skipping batch "
-                            f"(diagnostics: {diag}); see pipe.nan_log for the full list",
-                            stacklevel=2,
-                        )
-                        if progress_callback is not None:
-                            progress_callback(self.global_step, total_steps, loss_val)
-                        if consecutive_nan >= tc.max_consecutive_nan:
-                            source = self.locate_nan_source()
-                            raise RuntimeError(
-                                f"{consecutive_nan} consecutive non-finite batches at step "
-                                f"{self.global_step + 1} — training is not converging, aborting instead of "
-                                f"looping silently. Last diagnostics: {diag}. First non-finite module: "
-                                f"{source}. Full history in pipe.nan_log."
-                            )
+                    diag = getattr(self.hf_trainer, "last_loss_diagnostics", None)
+                    cache_after_nonfinite = use_memory_gate and not cache_is_finite(cache_params)
+                    if not math.isfinite(loss_val) or cache_after_nonfinite:
+                        _skip_nonfinite(loss_val, batch, cache_params, diag, cache_nonfinite or cache_after_nonfinite)
                         continue
-                    consecutive_nan = 0
+                    self.stability.applied()  # a finite loss resets the consecutive-NaN counter
+                    if use_memory_gate:
+                        # commit a bounded, finite recurrent state only after the loss is known to be finite
+                        sanitize_cache(cache_params)
+                        prev_cache = cache_params
 
-                    self._optimizer_step(loss, self.optimizer, self.scheduler)
+                    if not self._optimizer_step(loss, self.optimizer, self.scheduler, sync_ranks=True):
+                        _skip_nonfinite(float("nan"), batch, cache_params, diag, False)
+                        continue
 
                     epoch_loss += loss_val
+                    self._cursor = (batches_done, epoch_loss)
                     self.global_step += 1
 
                     if self.is_main_process:
@@ -1094,6 +1401,15 @@ class KairosMultimodalPipeline:
                         self.writer.add_scalar("train/mask_p_max", self.hf_trainer.mask_p_max, self.global_step)
                         self.writer.add_scalar("train/mask_reweight", self.hf_trainer.mask_reweight, self.global_step)
                         self.log_rows.append({"step": self.global_step, "epoch": epoch, "loss": loss_val})
+                        self._tokens_seen += batch["input_ids"].numel()
+                        self.metrics.step(
+                            self.global_step,
+                            epoch,
+                            loss_val,
+                            self.scheduler.get_last_lr()[0],
+                            self._tokens_seen,
+                            mask_p_max=self.hf_trainer.mask_p_max,
+                        )
 
                         if progress_callback is not None:
                             progress_callback(self.global_step, total_steps, loss_val)
@@ -1107,8 +1423,8 @@ class KairosMultimodalPipeline:
                             )
 
                     if self.is_main_process:
-                        if self.global_step % tc.last_ckpt_every == 0:
-                            self._save(last_ckpt, loss_val, epoch, wait=False)  # overwritten, resumable
+                        # always the latest state, written at every step (async on a single worker, serialized): any crash is resumable
+                        self._save(last_ckpt, loss_val, epoch, wait=False)  # overwritten
                         if self.global_step % tc.save_every == 0:
                             step_ckpt = self.ckpt_dir / f"step_{self.global_step:06d}.pt"
                             self._save(step_ckpt, loss_val, epoch)
@@ -1116,27 +1432,58 @@ class KairosMultimodalPipeline:
                                 self._flush_checkpoint_writes()  # last_ckpt may still be in-flight (async save)
                                 self._push_checkpoint_to_hub(step_ckpt)
                                 self._push_checkpoint_to_hub(last_ckpt)
+                                self._push_metrics_to_hub()
 
+                    if tc.max_steps and self.global_step >= tc.max_steps:
+                        stopped = True
+                        break
+
+                if stopped:
+                    break
                 if self.is_main_process:
-                    self._save(last_ckpt, loss_val, epoch)  # always resumable at epoch boundaries
+                    self._cursor = (0, 0.0)
+                    self._save(
+                        last_ckpt, loss_val, epoch + 1
+                    )  # resumable at epoch boundaries: restarts at the next epoch
 
                     avg_loss = epoch_loss / max(1, len(self.loader))
                     self.writer.add_scalar("train/epoch_avg_loss", avg_loss, epoch)
                     if avg_loss < self.best_loss:
-                        self.best_loss = avg_loss
-                        self._save(self.ckpt_dir / "best.pt", avg_loss, epoch)
-                        if tc.hub_repo_id and tc.hub_push_every_ckpt:
-                            self._push_checkpoint_to_hub(self.ckpt_dir / "best.pt")
+                        self.best_loss = avg_loss  # tracked per run; not a selection criterion when plain CE exists
+                        in_diffusion = self._diffusion_start is None or self.global_step >= self._diffusion_start
+                        if not math.isfinite(self.best_plain_ce) and in_diffusion:
+                            # no evaluation ever produced a plain CE: fall back to the old raw-loss criterion, gated on
+                            # the diffusion stage like the plain-CE path (see _log_eval_metrics)
+                            self._save(self.ckpt_dir / "best.pt", avg_loss, epoch)
+                            if tc.hub_repo_id and tc.hub_push_every_ckpt:
+                                self._push_checkpoint_to_hub(self.ckpt_dir / "best.pt")
 
-            if self.is_main_process:
-                self._flush_checkpoint_writes()  # last_ckpt's last async write must land before unlink
-                last_ckpt.unlink(missing_ok=True)  # finished cleanly: nothing to resume
+            if stopped:
+                if self.is_main_process:
+                    self._save(
+                        last_ckpt, loss_val, epoch
+                    )  # cursor = the batch just trained on: resume continues from there
+                    print(f"stopped at max_steps={tc.max_steps}; rerun the same command to continue")
+            elif self.is_main_process:
+                # last.pt stays on disk even after a clean finish (never unlink it): the run folder always carries the
+                # final state, so weights syncs and evaluations never need to look elsewhere; rerunning the same command
+                # on a finished run is a no-op that lands straight at the end
+                self._flush_checkpoint_writes()
+            finished = not stopped
             # final eval on the converged weights (skip if the last step already evaluated)
             if eval_every_steps > 0 and self.global_step % eval_every_steps != 0:
                 self.evaluate()  # all ranks join the all_reduce inside
         finally:
             self._flush_checkpoint_writes()
-            self.skipped_nonfinite_steps = skipped_nonfinite
+            self.metrics.event(
+                "end",
+                step=self.global_step,
+                completed=finished,
+                seconds=time.time() - started,
+                skipped_nonfinite=self.stability.skips - skip_baseline,
+                best_loss=self.best_loss if math.isfinite(self.best_loss) else None,
+            )
+            self.metrics.close()
             if self.writer is not None:
                 self.writer.flush()
                 self.writer.close()
@@ -1228,11 +1575,14 @@ class KairosMultimodalPipeline:
             return pickle.load(f)
 
     def locate_nan_source(self) -> dict | None:
-        """Re-runs the last non-finite batch with hooks to find which module first."""
-        if self._last_nonfinite_batch is None:
+        """Re-runs the last non-finite batch with hooks to find which module first (including its cache)."""
+        if self.stability.last_batch is None:
             return None
         return locate_first_nonfinite_module(
-            self.model, lambda: self.hf_trainer.compute_loss(self.model, self._last_nonfinite_batch)
+            self.model,
+            lambda: self.hf_trainer.compute_loss(
+                self.model, self.stability.last_batch, cache_params=self.stability.last_cache
+            ),
         )
 
     def inspect_batch(self, n: int = 1, from_loader: bool = True) -> list[dict]:
@@ -1349,6 +1699,11 @@ class KairosMultimodalPipeline:
             "loss": loss_val,
             "config": self.model_config.to_dict(),
             "train_config": asdict(self.train_config),
+            "epoch_batch": self._cursor[0],  # batches of `epoch` already trained on
+            "epoch_loss": self._cursor[1],
+            "tokens_seen": self._tokens_seen,
+            "best_plain_ce": self.best_plain_ce if math.isfinite(self.best_plain_ce) else None,
+            "rng": _rng_state(),
         }
         self._pending_ckpt_futures.append(self._ckpt_executor.submit(torch.save, payload, path))
         if wait:
@@ -1366,11 +1721,24 @@ class KairosMultimodalPipeline:
         self.global_step = ckpt.get("step", self.global_step)
         return ckpt
 
+    def _adopt_resume(self, ckpt: dict) -> int:
+        """Remembers where a checkpoint stopped (batch in the epoch, random state) and returns the epoch to start at."""
+        self._tokens_seen = int(ckpt.get("tokens_seen", 0))
+        # older checkpoints have no best_plain_ce: the criterion restarts empty, same as a fresh run
+        best_plain_ce = ckpt.get("best_plain_ce")
+        self.best_plain_ce = float(best_plain_ce) if best_plain_ce is not None else float("inf")
+        self._resume = {
+            "epoch_batch": int(ckpt.get("epoch_batch", 0)),
+            "epoch_loss": float(ckpt.get("epoch_loss", 0.0)),
+            "rng": ckpt.get("rng"),
+        }
+        return ckpt.get("epoch", 1)
+
     def _safe_resume(self, path: Path) -> int:
         # an incompatible checkpoint (different model_config) starts fresh
         try:
             ckpt = self.load_checkpoint(str(path))
-            return ckpt.get("epoch", 1)
+            return self._adopt_resume(ckpt)
         except RuntimeError as e:
             warnings.warn(f"{path} is incompatible with the current model_config, starting fresh: {e}", stacklevel=2)
             return 1
@@ -1397,6 +1765,21 @@ class KairosMultimodalPipeline:
         sequences = out.sequences if hasattr(out, "sequences") else out
         return sequences[0].tolist()
 
+    def _push_metrics_to_hub(self):
+        """Uploads metrics.jsonl next to the checkpoints, so the loss values are on the Hub too (best effort)."""
+        path = self.ckpt_dir.parent / "metrics.jsonl"
+        if not path.exists():
+            return
+        from huggingface_hub import HfApi
+
+        prefix = f"{self.train_config.hub_subfolder}/" if self.train_config.hub_subfolder else ""
+        try:
+            HfApi().upload_file(
+                path_or_fileobj=str(path), path_in_repo=f"{prefix}metrics.jsonl", repo_id=self.train_config.hub_repo_id
+            )
+        except Exception as e:  # noqa: BLE001 - a failed upload of the log must not stop the training
+            print(f"could not upload metrics.jsonl: {e}")
+
     def _push_checkpoint_to_hub(self, path: Path):
         from huggingface_hub import HfApi
 
@@ -1416,8 +1799,9 @@ class KairosMultimodalPipeline:
 
     def _try_resume_from_hub(self, repo_id: str):
         # best-effort: no checkpoint on the repo
+        prefix = f"{self.train_config.hub_subfolder}/" if self.train_config.hub_subfolder else ""
         try:
-            return self.load_checkpoint_from_hub(repo_id)
+            return self.load_checkpoint_from_hub(repo_id, f"{prefix}checkpoints/last.pt")
         except Exception:  # noqa: BLE001 — no hub checkpoint yet, start fresh
             return None
 

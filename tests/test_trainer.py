@@ -11,6 +11,8 @@ from kairos.trainer import (
     anneal_mask_schedule,
     collect_moe_aux_loss,
     compute_masked_diffusion_losses,
+    dfm_euler_step,
+    dfm_sample,
     make_diffusion_mask,
     stage_mask_schedule,
     stage_name_at,
@@ -676,3 +678,103 @@ def test_trainer_mae_mode_never_exceeds_p_max(dense_model, tokenizer, monkeypatc
     trainer.compute_loss(dense_model, batch)
 
     assert captured["p"].max() <= 0.3
+
+
+def test_make_diffusion_mask_cubic_path_noises_more_than_linear():
+    torch.manual_seed(0)
+    x0, prompt_len = torch.zeros(512, 4, dtype=torch.long), torch.zeros(512, dtype=torch.long)
+    _, p_lin = make_diffusion_mask(x0, prompt_len, path="linear")
+    _, p_cub = make_diffusion_mask(x0, prompt_len, path="cubic")
+    assert p_cub.mean() > p_lin.mean() and p_cub.max() <= 1.0
+
+
+def test_dfm_sampler_recovers_oracle_target():
+    torch.manual_seed(0)
+    target = torch.tensor([[3, 1, 4, 1, 5, 9]])
+    oracle = lambda x: torch.nn.functional.one_hot(target, 11).float() * 50
+    for path in ("linear", "cubic"):
+        assert torch.equal(dfm_sample(oracle, torch.randint(0, 11, target.shape), 8, path), target)
+    assert torch.equal(dfm_euler_step(target, oracle(target), 0.0, 0.0), target)
+
+
+class _FakeNet(torch.nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.backbones = torch.nn.ModuleDict({"0": torch.nn.Linear(8, 8), "router": torch.nn.Linear(8, 4)})
+        self.embedding = torch.nn.Embedding(10, 8)
+
+
+def test_make_optimizer_muon_hybrid_splits_parameters_exactly_once():
+    from kairos.trainer import HybridOptimizer, make_optimizer
+
+    net = _FakeNet()
+    opt = make_optimizer(net, "muon_hybrid", 1e-3)
+    muon, adam = opt.optimizers
+    muon_ids = {id(p) for g in muon.param_groups for p in g["params"]}
+    adam_ids = {id(p) for g in adam.param_groups for p in g["params"]}
+    assert isinstance(opt, HybridOptimizer) and muon_ids == {id(net.backbones["0"].weight)}
+    assert muon_ids.isdisjoint(adam_ids) and muon_ids | adam_ids == {id(p) for p in net.parameters()}
+    before = net.backbones["0"].weight.detach().clone()
+    for p in net.parameters():
+        p.grad = torch.randn_like(p)
+    opt.step()
+    assert not torch.equal(net.backbones["0"].weight, before)
+    with pytest.raises(ValueError, match="optimizer"):
+        make_optimizer(net, "sgd", 1e-3)
+
+
+def test_make_scheduler_warmup_ramps_then_decays_both_inner_optimizers():
+    from kairos.trainer import make_optimizer, make_scheduler
+
+    opt = make_optimizer(_FakeNet(), "muon_hybrid", 1e-2)
+    sched = make_scheduler(opt, 20, warmup_frac=0.25)
+    lrs = []
+    for _ in range(20):
+        lrs.append(opt.optimizers[0].param_groups[0]["lr"])
+        assert opt.optimizers[1].param_groups[0]["lr"] == lrs[-1]
+        opt.step()
+        sched.step()
+    assert lrs[0] < 1e-4 < lrs[4] and lrs[5] == pytest.approx(1e-2, rel=0.05) and lrs[-1] < lrs[6]
+
+
+def test_sample_noise_time_stratified_and_antithetic_structure():
+    from kairos.trainer import sample_noise_time
+
+    torch.manual_seed(0)
+    strat = sample_noise_time(64, "stratified", "cpu")
+    assert sorted((strat * 64).floor().long().tolist()) == list(range(64))
+    anti = sample_noise_time(64, "antithetic", "cpu").sort().values
+    assert torch.allclose(anti + anti.flip(0), torch.ones(64), atol=1e-5)
+    spread = lambda mode: torch.stack([sample_noise_time(16, mode, "cpu").mean() for _ in range(300)]).std()
+    assert spread("stratified") < spread("uniform") and spread("antithetic") < spread("uniform")
+    with pytest.raises(ValueError, match="sampling"):
+        sample_noise_time(4, "sobol", "cpu")
+
+
+def test_mask_noise_replaces_corrupted_positions_with_the_mask_token():
+    from kairos import trainer as tr
+    from kairos.tokenizer import KairosTokenizer
+
+    seen = {}
+
+    class Probe(torch.nn.Module):
+        lm_head = torch.nn.Linear(1, 300)
+        embedding = type("E", (), {"family_embed": None})()
+
+        def forward(self, decoder_input_ids, **kw):
+            seen["xt"] = decoder_input_ids
+            raise StopIteration
+
+    x0 = torch.full((1, 6), 5)
+    mask = torch.tensor([[True, False, True, False, False, False]])
+    with pytest.raises(StopIteration):
+        tr.compute_masked_diffusion_losses(Probe(), x0, mask, torch.ones(1, 1), noise_kind="mask")
+    mask_id = KairosTokenizer().convert_tokens_to_ids("<MASK>")
+    assert seen["xt"][mask].eq(mask_id).all() and seen["xt"][~mask].eq(5).all()
+
+
+def test_train_config_rejects_an_unknown_noise_kind():
+    from kairos.pipeline import TrainConfig
+
+    with pytest.raises(ValueError, match="noise_kind"):
+        TrainConfig(noise_kind="gaussian")

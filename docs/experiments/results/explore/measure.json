@@ -1,0 +1,200 @@
+[
+ {
+  "modality": "image_caption",
+  "factor": 1,
+  "tokens_per_row": 3231.4375,
+  "max_tokens": 3871,
+  "fits_window": false,
+  "distortion_db": Infinity,
+  "floor": 5.223357565140707
+ },
+ {
+  "modality": "image_caption",
+  "factor": 2,
+  "tokens_per_row": 911.4375,
+  "max_tokens": 1551,
+  "fits_window": false,
+  "distortion_db": 18.15047933481614,
+  "floor": 5.289296461892513
+ },
+ {
+  "modality": "image_caption",
+  "factor": 3,
+  "tokens_per_row": 501.4375,
+  "max_tokens": 1141,
+  "fits_window": false,
+  "distortion_db": 16.873173848036924,
+  "floor": 5.33870643966152
+ },
+ {
+  "modality": "image_caption",
+  "factor": 4,
+  "tokens_per_row": 327.4375,
+  "max_tokens": 967,
+  "fits_window": true,
+  "distortion_db": 15.91523072475634,
+  "floor": 5.3684274000786205
+ },
+ {
+  "modality": "image_caption",
+  "factor": 6,
+  "tokens_per_row": 241.4375,
+  "max_tokens": 881,
+  "fits_window": true,
+  "distortion_db": 15.090869051785898,
+  "floor": 5.403650384621879
+ },
+ {
+  "modality": "video_caption",
+  "factor": 2,
+  "tokens_per_row": 1338.78125,
+  "max_tokens": 1442,
+  "fits_window": false,
+  "distortion_db": 24.326220759549354,
+  "floor": 5.535356619822273
+ },
+ {
+  "modality": "video_caption",
+  "factor": 3,
+  "tokens_per_row": 822.78125,
+  "max_tokens": 926,
+  "fits_window": true,
+  "distortion_db": 22.00802965134035,
+  "floor": 5.5760683842480185
+ },
+ {
+  "modality": "video_caption",
+  "factor": 4,
+  "tokens_per_row": 450.78125,
+  "max_tokens": 554,
+  "fits_window": true,
+  "distortion_db": 20.197335073852873,
+  "floor": 5.604738069112736
+ },
+ {
+  "modality": "video_caption",
+  "factor": 6,
+  "tokens_per_row": 318.78125,
+  "max_tokens": 422,
+  "fits_window": true,
+  "distortion_db": 18.909387025115855,
+  "floor": 5.553532584471612
+ },
+ {
+  "modality": "video_caption",
+  "factor": 8,
+  "tokens_per_row": 222.78125,
+  "max_tokens": 326,
+  "fits_window": true,
+  "distortion_db": 17.349340208648506,
+  "floor": 5.307414085523335
+ },
+ {
+  "modality": "lidar",
+  "factor": 1,
+  "tokens_per_row": 2412.0,
+  "max_tokens": 2412,
+  "fits_window": false,
+  "distortion_db": 0.0,
+  "floor": 2.883433023322162
+ },
+ {
+  "modality": "lidar",
+  "factor": 2,
+  "tokens_per_row": 1207.0,
+  "max_tokens": 1207,
+  "fits_window": false,
+  "distortion_db": -3.010299956639812,
+  "floor": 2.891400850868098
+ },
+ {
+  "modality": "lidar",
+  "factor": 4,
+  "tokens_per_row": 605.0,
+  "max_tokens": 605,
+  "fits_window": true,
+  "distortion_db": -6.020599913279624,
+  "floor": 2.9082517076810985
+ },
+ {
+  "modality": "lidar",
+  "factor": 8,
+  "tokens_per_row": 308.0,
+  "max_tokens": 308,
+  "fits_window": true,
+  "distortion_db": -9.030899869919436,
+  "floor": 2.9347754882542127
+ },
+ {
+  "modality": "audio_caption",
+  "factor": 8,
+  "tokens_per_row": 2051.0,
+  "max_tokens": 2119,
+  "fits_window": false,
+  "distortion_db": 0.39562625517858974,
+  "floor": 5.012094192533351
+ },
+ {
+  "modality": "audio_caption",
+  "factor": 16,
+  "tokens_per_row": 1051.0,
+  "max_tokens": 1119,
+  "fits_window": false,
+  "distortion_db": 0.16539889991422704,
+  "floor": 4.8654212388720515
+ },
+ {
+  "modality": "audio_caption",
+  "factor": 32,
+  "tokens_per_row": 551.0,
+  "max_tokens": 619,
+  "fits_window": true,
+  "distortion_db": 0.07381925578801848,
+  "floor": 4.722165667873247
+ },
+ {
+  "modality": "audio_caption",
+  "factor": 64,
+  "tokens_per_row": 301.0,
+  "max_tokens": 369,
+  "fits_window": true,
+  "distortion_db": 0.034267897594601845,
+  "floor": 4.578142035366675
+ },
+ {
+  "modality": "control",
+  "factor": 2,
+  "tokens_per_row": 2211.0625,
+  "max_tokens": 2452,
+  "fits_window": false,
+  "distortion_db": 31.302983418858993,
+  "floor": 5.526510413676136
+ },
+ {
+  "modality": "control",
+  "factor": 4,
+  "tokens_per_row": 1179.0625,
+  "max_tokens": 1300,
+  "fits_window": false,
+  "distortion_db": 24.507252996416675,
+  "floor": 5.526945303438692
+ },
+ {
+  "modality": "control",
+  "factor": 8,
+  "tokens_per_row": 663.0625,
+  "max_tokens": 724,
+  "fits_window": true,
+  "distortion_db": 18.842849841695305,
+  "floor": 5.546663792410629
+ },
+ {
+  "modality": "control",
+  "factor": 16,
+  "tokens_per_row": 405.0625,
+  "max_tokens": 436,
+  "fits_window": true,
+  "distortion_db": 14.088571209688682,
+  "floor": 5.563827702992853
+ }
+]

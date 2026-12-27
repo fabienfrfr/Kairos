@@ -1,0 +1,35 @@
+{
+ "plan": {
+  "max_candidates": 64,
+  "rows": 1,
+  "rungs": 1,
+  "seeds": 1,
+  "steps": 300
+ },
+ "stage": {
+  "crop_tokens": 200,
+  "factors": {
+   "audio_caption": [
+    8,
+    16,
+    32,
+    64
+   ]
+  },
+  "max_ce": 0.5,
+  "max_ratio": 0.1,
+  "modalities": [
+   "audio_caption"
+  ],
+  "mode": "overfit",
+  "name": "audio_crop",
+  "only_listed": true,
+  "space": {
+   "model.codec": [
+    "conv8"
+   ]
+  },
+  "steps": 300,
+  "stop_on_fail": false
+ }
+}

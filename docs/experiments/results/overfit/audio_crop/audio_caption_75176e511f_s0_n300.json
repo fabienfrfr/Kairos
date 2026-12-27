@@ -1,0 +1,297 @@
+{
+ "complete": true,
+ "step": 300,
+ "config": {
+  "source": "hf",
+  "spec": "/home/claude/kairos/configs/pretrain_real.yaml",
+  "config": "/tmp/exr/audio_crop/audio_caption_75176e511f_s0_n300/config.yaml",
+  "rows": 1,
+  "steps": 300,
+  "batch_size": 1,
+  "lr": 0.008,
+  "seed": 0,
+  "eval_every": 30,
+  "eval_batches": 16,
+  "ckpt_every": 75,
+  "progress": true,
+  "budget_s": 249.9254641532898,
+  "stop_after": null,
+  "work": "/tmp/exr/audio_crop/audio_caption_75176e511f_s0_n300",
+  "out": "docs/experiments/results/overfit/audio_crop/audio_caption_75176e511f_s0_n300.json",
+  "data": null,
+  "modality": "audio_caption",
+  "scale_factors": "{\"image_caption\": 2, \"video_caption\": 4, \"lidar\": 4, \"audio_caption\": 16, \"control\": 8}"
+ },
+ "params": {
+  "total": 3818397,
+  "routed_experts": 3342336
+ },
+ "windows": {
+  "train": 1,
+  "heldout": null
+ },
+ "modality_token_share": {
+  "AUDIO": 0.8388429752066116,
+  "TEXT": 0.16115702479338842
+ },
+ "train_tokens": 242,
+ "train_rows": 1,
+ "device": {
+  "device": "cpu",
+  "amp_dtype": "torch.float16",
+  "compiled": false,
+  "torch": "2.15.0+cu132"
+ },
+ "log": [
+  {
+   "step": 0,
+   "train_loss": null,
+   "lr": 0.0,
+   "ce": {
+    "train": {
+     "all": 5.695893287658691,
+     "by_modality": {
+      "TEXT": 5.75052547454834,
+      "AUDIO": 5.684966564178467
+     }
+    },
+    "heldout": {
+     "all": 5.698877811431885,
+     "by_modality": {
+      "TEXT": 5.728659629821777,
+      "AUDIO": 5.693303108215332
+     }
+    }
+   },
+   "elapsed_s": 0.0
+  },
+  {
+   "step": 30,
+   "train_loss": 10.543818132082622,
+   "lr": 0.007945445213610887,
+   "ce": {
+    "train": {
+     "all": 2.685345411300659,
+     "by_modality": {
+      "TEXT": 2.3132824897766113,
+      "AUDIO": 2.7597579956054688
+     }
+    },
+    "heldout": {
+     "all": 2.6667213439941406,
+     "by_modality": {
+      "TEXT": 2.30061674118042,
+      "AUDIO": 2.735243558883667
+     }
+    }
+   },
+   "elapsed_s": 26.273906230926514
+  },
+  {
+   "step": 60,
+   "train_loss": 4.049972951412201,
+   "lr": 0.007517895004825959,
+   "ce": {
+    "train": {
+     "all": 0.7560704350471497,
+     "by_modality": {
+      "TEXT": 0.19874750077724457,
+      "AUDIO": 0.8675351142883301
+     }
+    },
+    "heldout": {
+     "all": 0.7594152688980103,
+     "by_modality": {
+      "TEXT": 0.19566147029399872,
+      "AUDIO": 0.8649307489395142
+     }
+    }
+   },
+   "elapsed_s": 52.696635007858276
+  },
+  {
+   "step": 90,
+   "train_loss": 1.307446508606275,
+   "lr": 0.006709126286502969,
+   "ce": {
+    "train": {
+     "all": 0.14384126663208008,
+     "by_modality": {
+      "TEXT": 0.06543648988008499,
+      "AUDIO": 0.15952223539352417
+     }
+    },
+    "heldout": {
+     "all": 0.13100175559520721,
+     "by_modality": {
+      "TEXT": 0.05715131014585495,
+      "AUDIO": 0.14482402801513672
+     }
+    }
+   },
+   "elapsed_s": 78.93500328063965
+  },
+  {
+   "step": 120,
+   "train_loss": 0.8780626654624939,
+   "lr": 0.005606781698611881,
+   "ce": {
+    "train": {
+     "all": 0.05004303529858589,
+     "by_modality": {
+      "TEXT": 0.020882440730929375,
+      "AUDIO": 0.055875152349472046
+     }
+    },
+    "heldout": {
+     "all": 0.04932960867881775,
+     "by_modality": {
+      "TEXT": 0.022004378959536552,
+      "AUDIO": 0.05444396287202835
+     }
+    }
+   },
+   "elapsed_s": 105.39366292953491
+  },
+  {
+   "step": 150,
+   "train_loss": 0.33306275059779483,
+   "lr": 0.004330317381889331,
+   "ce": {
+    "train": {
+     "all": 0.02613464929163456,
+     "by_modality": {
+      "TEXT": 0.012205669656395912,
+      "AUDIO": 0.02892044372856617
+     }
+    },
+    "heldout": {
+     "all": 0.02511572279036045,
+     "by_modality": {
+      "TEXT": 0.011455701664090157,
+      "AUDIO": 0.027672410011291504
+     }
+    }
+   },
+   "elapsed_s": 132.20202231407166
+  },
+  {
+   "step": 180,
+   "train_loss": 0.48428627165655297,
+   "lr": 0.0030180580514368067,
+   "ce": {
+    "train": {
+     "all": 0.02562403492629528,
+     "by_modality": {
+      "TEXT": 0.012521021999418736,
+      "AUDIO": 0.028244640678167343
+     }
+    },
+    "heldout": {
+     "all": 0.03383719548583031,
+     "by_modality": {
+      "TEXT": 0.013423962518572807,
+      "AUDIO": 0.037657853215932846
+     }
+    }
+   },
+   "elapsed_s": 159.2870900630951
+  },
+  {
+   "step": 210,
+   "train_loss": 0.16273598770300549,
+   "lr": 0.0018122073675102945,
+   "ce": {
+    "train": {
+     "all": 0.011225549504160881,
+     "by_modality": {
+      "TEXT": 0.005194976460188627,
+      "AUDIO": 0.012431662529706955
+     }
+    },
+    "heldout": {
+     "all": 0.011541822925209999,
+     "by_modality": {
+      "TEXT": 0.005343396216630936,
+      "AUDIO": 0.012701956555247307
+     }
+    }
+   },
+   "elapsed_s": 186.88895988464355
+  },
+  {
+   "step": 240,
+   "train_loss": 0.10575693591187398,
+   "lr": 0.0008434379624144267,
+   "ce": {
+    "train": {
+     "all": 0.007732309866696596,
+     "by_modality": {
+      "TEXT": 0.0043489099480211735,
+      "AUDIO": 0.008408990688621998
+     }
+    },
+    "heldout": {
+     "all": 0.008442864753305912,
+     "by_modality": {
+      "TEXT": 0.004509876482188702,
+      "AUDIO": 0.00917898491024971
+     }
+    }
+   },
+   "elapsed_s": 212.44960355758667
+  },
+  {
+   "step": 270,
+   "train_loss": 0.11089853684728344,
+   "lr": 0.00021673103319746155,
+   "ce": {
+    "train": {
+     "all": 0.008601135574281216,
+     "by_modality": {
+      "TEXT": 0.004382019862532616,
+      "AUDIO": 0.009444959461688995
+     }
+    },
+    "heldout": {
+     "all": 0.009615303948521614,
+     "by_modality": {
+      "TEXT": 0.004683434031903744,
+      "AUDIO": 0.010538381524384022
+     }
+    }
+   },
+   "elapsed_s": 237.23903727531433
+  },
+  {
+   "step": 300,
+   "train_loss": 0.11006839384014408,
+   "lr": 0.0,
+   "ce": {
+    "train": {
+     "all": 0.008362723514437675,
+     "by_modality": {
+      "TEXT": 0.004261933732777834,
+      "AUDIO": 0.009182881563901901
+     }
+    },
+    "heldout": {
+     "all": 0.00930822640657425,
+     "by_modality": {
+      "TEXT": 0.004549947567284107,
+      "AUDIO": 0.010198814794421196
+     }
+    }
+   },
+   "elapsed_s": 263.1013927459717
+  }
+ ],
+ "scale": {
+  "image_caption": 2,
+  "video_caption": 4,
+  "lidar": 4,
+  "audio_caption": 16,
+  "control": 8
+ },
+ "seconds": 42.84208059310913
+}

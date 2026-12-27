@@ -2,7 +2,6 @@ import importlib
 import os
 import subprocess
 import sys
-import time
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -144,7 +143,7 @@ def test_swa_determinism():
     assert torch.allclose(out1, out2, atol=1e-5)
 
 
-def test_swa_linear_complexity():
+def test_swa_linear_complexity(monkeypatch):
     class Cfg:
         hidden_size = 32
         num_attention_heads = 4
@@ -156,31 +155,22 @@ def test_swa_linear_complexity():
     cfg = Cfg()
     attn = KairosAttention(cfg)
     rope = KairosRotaryEmbedding(cfg, cfg.hidden_size // cfg.num_attention_heads)
-    # Fixed window => O(L); median-of-9 wall-clock trials, generous ratio bound (avoids CI flakiness).
-    lengths = [256, 512, 1024]
-    n_trials = 9
-    reps = 50
+    seen = []
+    real_softmax = torch.softmax
 
-    def bench(L):
-        x = torch.randn(1, L, 32)
-        cos_sin = rope(x, torch.arange(L).unsqueeze(0))
-        for _ in range(10):
-            attn(x, cos_sin)
-        samples = []
-        for _ in range(n_trials):
-            start = time.perf_counter()
-            for _ in range(reps):
-                attn(x, cos_sin)
-            samples.append((time.perf_counter() - start) / reps * 1000)
-        samples.sort()
-        return samples[len(samples) // 2]  # median: robust to noise
+    def spy(scores, *args, **kwargs):
+        seen.append(tuple(scores.shape))
+        return real_softmax(scores, *args, **kwargs)
 
-    times = [bench(length) for length in lengths]
-    floor_ms = 0.05  # floors sub-noise timings so tiny absolute values don't inflate the ratio
-    times = [max(t, floor_ms) for t in times]
-    r1 = times[1] / times[0]
-    r2 = times[2] / times[1]
-    assert r1 < 4.5 and r2 < 4.5, f"non-linear scaling suspected: times={times} ms, ratios=({r1:.2f}, {r2:.2f})"
+    monkeypatch.setattr(torch, "softmax", spy)
+    for length in (256, 512, 1024):
+        x = torch.randn(1, length, 32)
+        attn(x, rope(x, torch.arange(length).unsqueeze(0)))
+
+    # Fixed window => each query scores 2w+1 keys whatever L is, so work is O(L), never O(L^2).
+    assert len(seen) == 3
+    assert all(shape[-1] == 2 * cfg.sliding_window_size + 1 for shape in seen), seen
+    assert [shape[1] for shape in seen] == [256, 512, 1024]
 
 
 def get_deltanet_model():
@@ -230,13 +220,17 @@ def test_deltanet_bidir_effect():
     assert not torch.allclose(out_f, out_b, atol=1e-3)
 
 
-class _CuSeqlensSpy:
-    """Stand-in for chunk_gated_delta_rule: records args, returns a shape-correct zero output."""
+class _CuSeqlensSpy(torch.nn.Module):
+    """Stand-in for chunk_gated_delta_rule: records args, returns a shape-correct zero output.
+
+    A Module because recent transformers wrap their fallback kernel in one, and a registered child module can only be replaced by a Module.
+    """
 
     def __init__(self):
+        super().__init__()
         self.calls = []
 
-    def __call__(self, q, k, v, g, beta, **kwargs):
+    def forward(self, q, k, v, g, beta, **kwargs):
         self.calls.append({"q_shape": tuple(q.shape), "cu_seqlens": kwargs["cu_seqlens"].clone()})
         return v.new_zeros(v.shape), None
 
@@ -697,6 +691,7 @@ def test_current_backend_is_eager_on_cpu():
     assert ATTN_IMPL == "eager"
 
 
+@pytest.mark.slow
 def test_kairos_attn_backend_eager_override(tmp_path):
     # KAIROS_ATTN_BACKEND=eager must force eager regardless of CUDA.
     script = tmp_path / "check_backend.py"
@@ -1028,9 +1023,35 @@ def test_causal_conv1d_backend_is_valid_value():
     assert CAUSAL_CONV1D_BACKEND in ("causal_conv1d", "torch_fallback")
 
 
-def test_delta_rule_backend_matches_installed_fla():
+def test_delta_rule_backend_matches_installed_fla_and_gpu():
+    """FLA kernels are Triton/CUDA-only: the fla backend needs both the package and a usable GPU."""
     fla_available = importlib.util.find_spec("fla") is not None
-    assert (DELTA_RULE_BACKEND == "fla") == fla_available
+    expected = "fla" if fla_available and torch.cuda.is_available() else "torch_fallback"
+    assert DELTA_RULE_BACKEND == expected
+
+
+@pytest.mark.skipif(torch.cuda.is_available(), reason="only meaningful without a GPU")
+def test_cpu_unwraps_hub_kernels_to_pure_torch_delta_rule():
+    """transformers' hub-kernel wrapper resolves `torch_chunk_gated_delta_rule` to the FLA Triton kernels whenever
+    `import fla` succeeds, even on CPU-only machines (launch then fails with "0 active drivers"). kairos must unwrap
+    it back to the PyTorch reference implementation written in transformers itself."""
+    import kairos.attentions as a
+
+    if importlib.util.find_spec("fla") is None:
+        pytest.skip("fla not installed; nothing to unwrap on this machine")
+    assert a.DELTA_RULE_BACKEND == "torch_fallback" and a.chunk_gated_delta_rule is None
+    unwrapped = a.torch_chunk_gated_delta_rule
+    assert unwrapped.__module__ == "transformers.models.qwen3_next.modeling_qwen3_next"
+    assert not hasattr(unwrapped, "__wrapped__")  # the wrapper's functools.wraps link is gone: it IS the reference
+
+
+@pytest.mark.skipif(torch.cuda.is_available(), reason="only meaningful without a GPU")
+def test_cpu_delta_net_still_forwards_on_reference_kernels():
+    """With fla gated out, KairosGatedDeltaNet must run on CPU (the original failure mode was a Triton launch error)."""
+    model, x = get_deltanet_model(), get_deltanet_inputs()
+    assert "KairosGatedDeltaNet" in type(model).__name__
+    out = model(x)
+    assert out.shape == x.shape and not torch.isnan(out).any()
 
 
 def test_causal_conv1d_backend_matches_installed_package():
@@ -1081,4 +1102,11 @@ def test_can_fuse_flex_false_without_cuda(monkeypatch):
 def test_can_fuse_flex_false_on_rocm_even_if_cuda_reports_available(monkeypatch):
     monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
     monkeypatch.setattr(torch.version, "hip", "5.7.0")
+    assert _can_fuse_flex() is False
+
+
+def test_can_fuse_flex_false_without_triton(monkeypatch):
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    monkeypatch.setattr(torch.version, "hip", None)
+    monkeypatch.setattr("importlib.util.find_spec", lambda name: None)
     assert _can_fuse_flex() is False

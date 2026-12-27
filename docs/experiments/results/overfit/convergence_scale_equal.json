@@ -1,0 +1,108 @@
+{
+ "image_caption": {
+  "1": {
+   "half": 60,
+   "tenth": 120
+  },
+  "2": {
+   "half": 60,
+   "tenth": 90
+  },
+  "3": {
+   "half": 30,
+   "tenth": 90
+  },
+  "4": {
+   "half": 60,
+   "tenth": 120
+  },
+  "6": {
+   "half": 60,
+   "tenth": 90
+  }
+ },
+ "video_caption": {
+  "2": {
+   "half": 60,
+   "tenth": 60
+  },
+  "3": {
+   "half": 60,
+   "tenth": 90
+  },
+  "4": {
+   "half": 60,
+   "tenth": 90
+  },
+  "6": {
+   "half": 30,
+   "tenth": 60
+  },
+  "8": {
+   "half": 60,
+   "tenth": 90
+  }
+ },
+ "lidar": {
+  "1": {
+   "half": 30,
+   "tenth": 150
+  },
+  "2": {
+   "half": 30,
+   "tenth": 150
+  },
+  "4": {
+   "half": 30,
+   "tenth": 180
+  },
+  "8": {
+   "half": 30,
+   "tenth": 210
+  }
+ },
+ "audio_caption": {
+  "8": {
+   "half": 60,
+   "tenth": 270
+  },
+  "16": {
+   "half": 60,
+   "tenth": 150
+  },
+  "32": {
+   "half": 60,
+   "tenth": null
+  },
+  "64": {
+   "half": 60,
+   "tenth": 90
+  }
+ },
+ "control": {
+  "2": {
+   "half": 60,
+   "tenth": 60
+  },
+  "4": {
+   "half": 60,
+   "tenth": 90
+  },
+  "8": {
+   "half": 60,
+   "tenth": 60
+  },
+  "16": {
+   "half": 60,
+   "tenth": 60
+  },
+  "32": {
+   "half": 60,
+   "tenth": 90
+  },
+  "64": {
+   "half": 60,
+   "tenth": 60
+  }
+ }
+}

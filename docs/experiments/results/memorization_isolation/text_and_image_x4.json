@@ -1,0 +1,292 @@
+{
+ "complete": true,
+ "step": 1200,
+ "config": {
+  "source": "hf",
+  "spec": "/home/claude/k/configs/pretrain_real.yaml",
+  "config": "/home/claude/k/configs/pretrain_real.yaml",
+  "rows": 2,
+  "steps": 1200,
+  "batch_size": 1,
+  "lr": 0.008,
+  "seed": 0,
+  "eval_every": 120,
+  "eval_batches": 16,
+  "ckpt_every": 50,
+  "budget_s": 239.99805736541748,
+  "stop_after": null,
+  "work": "/tmp/memiso/text_and_image_x4",
+  "out": "/home/claude/k/docs/experiments/results/memorization_isolation/text_and_image_x4.json",
+  "data": null,
+  "modality": null,
+  "scale_factors": "{\"image_caption\": 2, \"video_caption\": 4, \"lidar\": 4, \"audio_caption\": 16, \"control\": 8}"
+ },
+ "params": {
+  "total": 3818397,
+  "routed_experts": 3342336
+ },
+ "windows": {
+  "train": 1,
+  "heldout": null
+ },
+ "modality_token_share": {
+  "IMAGE": 0.3109919571045576,
+  "TEXT": 0.6890080428954424
+ },
+ "train_tokens": 373,
+ "train_rows": 2,
+ "device": {
+  "device": "cpu",
+  "amp_dtype": "torch.float16",
+  "compiled": false,
+  "torch": "2.15.0+cu132"
+ },
+ "log": [
+  {
+   "step": 0,
+   "train_loss": null,
+   "lr": 0.0,
+   "ce": {
+    "train": {
+     "all": 5.674895763397217,
+     "by_modality": {
+      "TEXT": 5.682962894439697,
+      "IMAGE": 5.655409336090088
+     }
+    },
+    "heldout": {
+     "all": 5.686429500579834,
+     "by_modality": {
+      "TEXT": 5.647956371307373,
+      "IMAGE": 5.748948574066162
+     }
+    }
+   },
+   "elapsed_s": 0.0
+  },
+  {
+   "step": 120,
+   "train_loss": 6.132486839592457,
+   "lr": 0.00794544521361089,
+   "ce": {
+    "train": {
+     "all": 0.865156352519989,
+     "by_modality": {
+      "TEXT": 1.1636390686035156,
+      "IMAGE": 0.14414633810520172
+     }
+    },
+    "heldout": {
+     "all": 10.245445251464844,
+     "by_modality": {
+      "TEXT": 9.280226707458496,
+      "IMAGE": 11.813924789428711
+     }
+    }
+   },
+   "elapsed_s": 92.06757616996765
+  },
+  {
+   "step": 240,
+   "train_loss": 0.921447608495752,
+   "lr": 0.007517895004825954,
+   "ce": {
+    "train": {
+     "all": 0.14385966956615448,
+     "by_modality": {
+      "TEXT": 0.18397493660449982,
+      "IMAGE": 0.046957869082689285
+     }
+    },
+    "heldout": {
+     "all": 13.769461631774902,
+     "by_modality": {
+      "TEXT": 12.924783706665039,
+      "IMAGE": 15.142062187194824
+     }
+    }
+   },
+   "elapsed_s": 190.64271330833435
+  },
+  {
+   "step": 360,
+   "train_loss": 0.18416459385771305,
+   "lr": 0.006709126286502963,
+   "ce": {
+    "train": {
+     "all": 0.009023898281157017,
+     "by_modality": {
+      "TEXT": 0.005827424116432667,
+      "IMAGE": 0.016745254397392273
+     }
+    },
+    "heldout": {
+     "all": 14.738014221191406,
+     "by_modality": {
+      "TEXT": 13.655155181884766,
+      "IMAGE": 16.497661590576172
+     }
+    }
+   },
+   "elapsed_s": 282.2814300060272
+  },
+  {
+   "step": 480,
+   "train_loss": 0.11652345610394453,
+   "lr": 0.005606781698611875,
+   "ce": {
+    "train": {
+     "all": 0.32354792952537537,
+     "by_modality": {
+      "TEXT": 0.030485719442367554,
+      "IMAGE": 1.0314644575119019
+     }
+    },
+    "heldout": {
+     "all": 15.101351737976074,
+     "by_modality": {
+      "TEXT": 14.144725799560547,
+      "IMAGE": 16.655864715576172
+     }
+    }
+   },
+   "elapsed_s": 386.32423067092896
+  },
+  {
+   "step": 600,
+   "train_loss": 0.07313018428297559,
+   "lr": 0.004330317381889328,
+   "ce": {
+    "train": {
+     "all": 0.0024183259811252356,
+     "by_modality": {
+      "TEXT": 0.001992981182411313,
+      "IMAGE": 0.0034457820001989603
+     }
+    },
+    "heldout": {
+     "all": 14.832180976867676,
+     "by_modality": {
+      "TEXT": 13.642892837524414,
+      "IMAGE": 16.76477813720703
+     }
+    }
+   },
+   "elapsed_s": 478.5028803348541
+  },
+  {
+   "step": 720,
+   "train_loss": 0.020722343469484865,
+   "lr": 0.0030180580514368046,
+   "ce": {
+    "train": {
+     "all": 0.12220364063978195,
+     "by_modality": {
+      "TEXT": 0.00211150455288589,
+      "IMAGE": 0.4122962951660156
+     }
+    },
+    "heldout": {
+     "all": 15.732122421264648,
+     "by_modality": {
+      "TEXT": 15.095598220825195,
+      "IMAGE": 16.76647186279297
+     }
+    }
+   },
+   "elapsed_s": 583.1705904006958
+  },
+  {
+   "step": 840,
+   "train_loss": 0.028420906137519828,
+   "lr": 0.0018122073675102938,
+   "ce": {
+    "train": {
+     "all": 0.02346411533653736,
+     "by_modality": {
+      "TEXT": 0.000645352469291538,
+      "IMAGE": 0.07858476042747498
+     }
+    },
+    "heldout": {
+     "all": 15.601617813110352,
+     "by_modality": {
+      "TEXT": 14.711080551147461,
+      "IMAGE": 17.048744201660156
+     }
+    }
+   },
+   "elapsed_s": 722.4048869609833
+  },
+  {
+   "step": 960,
+   "train_loss": 0.016519383067740517,
+   "lr": 0.0008434379624144263,
+   "ce": {
+    "train": {
+     "all": 0.022604994475841522,
+     "by_modality": {
+      "TEXT": 0.000629871035926044,
+      "IMAGE": 0.07568775862455368
+     }
+    },
+    "heldout": {
+     "all": 15.914084434509277,
+     "by_modality": {
+      "TEXT": 15.080927848815918,
+      "IMAGE": 17.267963409423828
+     }
+    }
+   },
+   "elapsed_s": 863.2554686069489
+  },
+  {
+   "step": 1080,
+   "train_loss": 0.020162049999635202,
+   "lr": 0.00021673103319746147,
+   "ce": {
+    "train": {
+     "all": 0.017017146572470665,
+     "by_modality": {
+      "TEXT": 0.0005147099727764726,
+      "IMAGE": 0.05688018351793289
+     }
+    },
+    "heldout": {
+     "all": 15.70361042022705,
+     "by_modality": {
+      "TEXT": 14.812280654907227,
+      "IMAGE": 17.152019500732422
+     }
+    }
+   },
+   "elapsed_s": 983.0070948600769
+  },
+  {
+   "step": 1200,
+   "train_loss": 0.021831089010932676,
+   "lr": 0.0,
+   "ce": {
+    "train": {
+     "all": 0.01905207335948944,
+     "by_modality": {
+      "TEXT": 0.0005275640869513154,
+      "IMAGE": 0.06379958987236023
+     }
+    },
+    "heldout": {
+     "all": 15.754128456115723,
+     "by_modality": {
+      "TEXT": 14.88618278503418,
+      "IMAGE": 17.164541244506836
+     }
+    }
+   },
+   "elapsed_s": 1102.7773084640503
+  }
+ ],
+ "unigram_floor": {
+  "TEXT": 4.534806961241625,
+  "IMAGE": 5.544122389357961
+ }
+}

@@ -1,175 +1,147 @@
 # Codec & Attention Ablations: Tiny-Scale Overfit Sanity Checks
 
-## Reproducibility
+Reproduction, commands and environment: `README.md`. Base setup unless noted: `d_model=64`, 1 layer, MoE off, one
+sentence split into 4 windows each repeated 16 times (64 examples), 600 steps, `mask_p_max=0.3`, no reweighting;
+configs in `configs/ablations/`.
 
-- **kairos**: `0.4.1.dev46` (`python -c "import kairos; print(kairos.__version__)"`)
-- **torch**: `2.14.0+cu130` (project requires `torch>=2.10.0`)
-- Base setup: `d_model=64`, 1 layer unless noted, MoE off unless noted, 16 identical
-  repeated sentences, 600 steps, fixed mask regime (`mask_p_max=0.3`, no reweighting)
-  unless noted. Configs in `configs/ablations/`.
-- **Known limitation**: even at a fixed seed, results vary run to run (non-deterministic
-  CPU ops) — e.g. `baseline` at seed 0 measured 0.227 in one run, 0.31 in another. Single
-  numbers below (everything but §1) should be read as indicative, not exact; §1
-  quantifies the actual noise floor.
+**Reproducibility.** §1–§10 are the previous-version runs (Oct–Nov 2026): `--seed` only chose the subset while init,
+step order and masking used an unseeded global RNG, so they are **not reproducible** (hence baseline at seed 0 giving
+0.227 in one run and 0.31 in another). §11–§13 and `training_algorithms.md` are fully seeded (`--seed` covers init,
+step order and masking): repeated runs match bit for bit on this machine.
 
-## 1. Seed robustness (3 seeds, `--seed 0/1/2`)
+## 1. Seed robustness (unseeded, 3 runs; superseded by §12)
 
-| Config | seed 0 | seed 1 | seed 2 | mean ± std |
-|---|---:|---:|---:|---:|
-| `baseline` (liz2) | 0.227 | 0.258 | 0.576 | 0.354 ± 0.193 |
-| `attn_vanilla` | 0.596 | 0.728 | 0.798 | 0.707 ± 0.103 |
-| `codec_conv_cpg8` | 0.106 | 0.045 | 0.075 | 0.075 ± 0.031 |
-| `codec_conv_dense` | 0.037 | 0.024 | 0.024 | 0.028 ± 0.007 |
-| `codec_patch` | 0.019 | 0.016 | 0.018 | 0.018 ± 0.002 |
+Min loss: baseline liz2 0.354 ± 0.193, attn_vanilla 0.707 ± 0.103, codec_conv_cpg8 0.075 ± 0.031,
+codec_conv_dense 0.028 ± 0.007, codec_patch 0.018 ± 0.002. "Baseline beats vanilla on every seed" does not survive
+§12; the codec ranking does.
 
-`baseline` beats `attn_vanilla` on all 3 individual seeds (paired comparison), despite
-overlapping mean±std ranges — the gap is real, not a single-seed fluke. Codec ranking
-(`patch` < `conv-dense` < `conv-cpg8`) is stable across all seeds too.
+## 2. Depth (`n_layers`, on baseline)
 
-```bash
-kairos overfit configs/ablations/<name>.yaml --steps 600 --mask-p-max 0.3 --no-mask-reweight --seed <0|1|2>
-```
+1 → 0.227 (1.98M params), 2 → 0.843, 4 → 0.368, 8* → 1.228 (*300 steps, compute budget). No monotonic trend:
+codec/attention choice dominates depth here.
 
-## 2. Depth (`n_layers`, on `baseline`)
+## 3. MoE routing top-1 vs top-2 (7 experts)
 
-| n_layers | min loss | params |
-|---:|---:|---:|
-| 1 | 0.227 | 1.98M |
-| 2 | 0.843 | 3.79M |
-| 4 | 0.368 | 7.41M |
-| 8* | 1.228 | 14.65M |
+top-1 0.281, top-2 0.272: nearly identical; the notebook claim that top-1 is "slow to converge" is not supported
+at this scale.
 
-\* 300 steps, not 600 (compute budget). **No monotonic trend** — depth doesn't help
-memorization here; codec/attention choice dominates, not depth.
+## 4. `mask_reweight_clip` (diffusion regime, on codec_conv_cpg8)
 
-## 3. MoE routing: top-1 vs. top-2 (`moe_top1`/`moe_top2`, 7 experts)
+clip 3 → 0.139, 10 (default) → ~0.08–0.11, 30 → 0.249: tighter clipping helps; a looser bound lets rare low-`p`
+batches' `1/p` reweighting spike the loss.
 
-| | min loss |
-|---|---:|
-| top-1 | 0.281 |
-| top-2 | 0.272 |
+## 5. Attention window (`attnres_block_size`, on n_layers=4)
 
-Nearly identical. The notebook's claim that top-1 routing is "slow to converge" is not
-supported at this scale — top-1 is essentially as good as top-2 here.
+The block-aggregation windows run *across layers*, so it is a structural no-op at `n_layers=1` (confirmed bit for
+bit). Size 4 / 8 / 16 all give 0.386: the effect saturates once `block_size >= n_layers`.
 
-## 4. `mask_reweight_clip` (diffusion regime: `mask_p_max=1.0`, `mask_reweight=True`, on `codec_conv_cpg8`)
+## 6. Codec scales (`num_scales`, on baseline)
 
-| clip | min loss |
-|---:|---:|
-| 3.0 | 0.139 |
-| 10.0 (default) | ~0.08-0.11 (see §1 diffusion-regime runs) |
-| 30.0 | 0.249 |
+2 → 0.430 (0.96M params), 3 → 0.308 (1.44M), 4 default → 0.227 (1.98M): monotonic at a proportional param cost; no
+sign the extra scales are wasted capacity. **Patch size itself was never swept** — that is the new experiment in
+`planned_experiments.md`.
 
-Tighter clipping helps: a looser bound lets rare low-`p` batches' `1/p` reweighting
-spike the loss, as hypothesized when the late-run instability was first observed.
+## 7. Shared vs separate QKV, and DeltaNet alone (600 steps)
 
-## 5. Attention window (`attnres_block_size`, on `n_layers=4`)
+First reading: shared 0.227–0.369, separate 0.610–0.858, delta_only 0.400, vanilla 0.596 — "shared wins". It was
+correlation, not causation (`liz2_shared_vs_separate_followup_raw.jsonl`, full per-step curves):
 
-Needs `n_layers>1` to have any effect at all — `KairosBackbone`'s block
-aggregation windows *across layers*, so it's a structural no-op at `n_layers=1`
-(confirmed empirically: identical bit-for-bit output before this was caught).
-
-| block size | min loss |
-|---:|---:|
-| 4 | 0.386 |
-| 8 | 0.386 |
-| 16 | 0.386 |
-
-Identical across all three: the effect saturates once `block_size >= n_layers` (4 layers
-all fold into one block regardless of how large the block is allowed to be).
-
-## 6. Codec scales (`num_scales`, on `baseline`)
-
-| num_scales | min loss | params |
-|---:|---:|---:|
-| 2 | 0.430 | 0.96M |
-| 3 | 0.308 | 1.44M |
-| 4 (default) | 0.227 | 1.98M |
-
-Monotonic: more scales help, at a proportional param cost. No sign of the extra scales
-being wasted capacity here.
-
-## 7. Attention: shared vs. separate QKV, and DeltaNet alone
-
-| Variant | min loss (600 steps, 16 sentences) |
-|---|---:|
-| `liz2` (shared QKV, default) | 0.227-0.369 (run-to-run noise, see §1) |
-| `liz2`, `liz2_share_qkv=False` (separate) | 0.610-0.858 |
-| `delta_only` (DeltaNet branch alone) | 0.400 |
-| `vanilla` (SWA branch alone) | 0.596 |
-
-At first glance, sharing looks like a clear win. **It isn't — this was a correlation,
-not a causal architectural effect**, confirmed by 4 follow-up checks
-(`liz2_shared_vs_separate_followup_raw.jsonl`, full per-step curves, not just
-min/final):
-
-| Check | Shared | Separate | Verdict |
+| Control | Shared | Separate | Verdict |
 |---|---:|---:|---|
-| 600 steps, 16 identical sentences (as above) | 0.369 | 0.610 | shared ahead |
-| **3000 steps**, same data | **0.0011** | **0.0011** | **gap gone** - separate was only slower |
-| **63 distinct real sentences**, 600 steps | **2.269** | **2.285** | **gap gone** on real data |
-| **QKV frozen after step 100** (removes the shared path's double gradient signal) | 0.705 | **0.521** | **reversed** - separate wins |
+| 3000 steps, same data | 0.0011 | 0.0011 | gap gone — separate was only slower |
+| 63 distinct real sentences | 2.269 | 2.285 | gap gone |
+| QKV frozen after step 100 | 0.705 | 0.521 | reversed — separate wins |
 
-The apparent advantage was a convergence-speed artifact of a too-easy, too-short toy
-setup (shared QKV gets gradient signal from both the SWA and DeltaNet branches every
-step, an effective higher learning rate early on) - not evidence that sharing is
-architecturally better. With enough steps, diverse data, or the gradient-count confound
-controlled for, the gap closes or reverses. Neither branch alone matches the shared
-hybrid at 600 steps either, but that comparison inherits the same caveat.
+The advantage was extra early gradient signal (double signal from both branches = higher effective LR). The same
+artifact explains §1's `liz2` vs `attn_vanilla`: at 3000 steps vanilla reaches 0.0014 against liz2's 0.0011 — no
+capacity evidence for the hybrid at this scale either.
 
-**The same check extends to `liz2` vs. `attn_vanilla` from §1.** At 3000 steps,
-`attn_vanilla` alone reaches `min_loss=0.0014`, matching `liz2`'s `0.0011` from the
-shared-QKV long run above - the "liz2 beats vanilla" result in §1's table is the same
-convergence-speed artifact, not evidence the hybrid has more capacity than SWA alone at
-this scale.
+## 8. Sequence length (`max_len`, on baseline)
 
-## 8. Sequence length (`max_len`, on `baseline`)
+64 → 1.129, 128 default → 0.227, 256 → 0.035: more context helps substantially; the task is not long-context-agnostic.
 
-| max_len | min loss |
-|---:|---:|
-| 64 | 1.129 |
-| 128 (default) | 0.227 |
-| 256 | 0.035 |
+## 9. Batch size (on baseline)
 
-More context helps substantially — no sign of this task being long-context-agnostic.
+1 → 0.890, 4 default → 0.227, 16 (all data every step) → 0.032: larger batches converge faster in step count.
 
-## 9. Batch size (on `baseline`)
+## 10. Memory gate (`pipe.train()`, 3 epochs — absolute losses not comparable to the sections above)
 
-| batch_size | min loss |
-|---:|---:|
-| 1 | 0.890 |
-| 4 (default) | 0.227 |
-| 16 (all data, one batch) | 0.032 |
+without 7.512 / self cache 7.453 / random bank 7.423 (min loss): all close, 12 steps is too few for any conclusion.
 
-Larger batches converge faster in step-count terms here (expected: `n_examples=16`, so
-`batch_size=16` sees the full set every step).
+## 11. Flow-matching training arms (`flow_*`, `mask_p_max=1.0`)
 
-## 10. Memory gate (`KairosMemoryGate`, via `pipe.train()`, 3 epochs, not `overfit_test`)
+Arms: `flow_mdlm_control` (linear path, `1/p` clipped at 10), `flow_dfm_linear`, `flow_dfm_cubic` (plain CE).
+Training losses are not comparable across arms; each run reports common yardsticks computed before weights restore:
+reference CE (plain CE, linear path, `p ~ U(0,1)`) and sampling accuracy (`dfm_sample` vs entropy-bound `generate()`
+at 8/16 steps). Sampling accuracy is batch-dependent — compare samplers within a run, not across arms.
 
-Note: absolute losses aren't comparable to the sections above (different training loop,
-far fewer steps - 3 epochs x 4 batches).
+### 11a. One-sentence memorization (1800 steps, seeds 0-3, paired by seed)
 
-| Variant | min loss | final loss |
-|---|---:|---:|
-| without (`use_memory_gate=False`) | 7.512 | 12.927 |
-| with, self (`prev_cache` only) | 7.453 | 12.893 |
-| with, random bank | 7.423 | 9.752 |
+| Arm | reference CE | dfm 8 | gen 8 | dfm 16 | gen 16 |
+|---|---:|---:|---:|---:|---:|
+| `flow_mdlm_control` | 0.140 ± 0.099 | 0.812 ± 0.221 | 0.888 ± 0.131 | 0.760 ± 0.196 | 0.892 ± 0.127 |
+| `flow_dfm_linear` | 0.132 ± 0.137 | 0.660 ± 0.217 | 0.831 ± 0.188 | 0.700 ± 0.219 | 0.762 ± 0.186 |
+| `flow_dfm_cubic` | 0.145 ± 0.078 | 0.797 ± 0.169 | 0.906 ± 0.108 | 0.762 ± 0.178 | 0.935 ± 0.126 |
 
-All three are close; 12 steps total is too few to draw a conclusion either way. Would
-need many more steps/epochs to say whether the memory gate's content matters.
+- Paired reference CE, arm minus control: linear -0.008 ± 0.065 (lower 3/4), cubic +0.005 ± 0.085 (lower 1/4): no
+  detectable training-objective effect. `generate()` beats `dfm_sample` in 11 of 12 runs at each step count
+  (+0.119 / +0.122 mean).
+
+### 11b. Held-out passages (1000 steps, seeds 0-3, 48 train / 24 held-out)
+
+| Arm | train CE | held-out CE | gap | dfm 16 | gen 16 |
+|---|---:|---:|---:|---:|---:|
+| `flow_heldout_mdlm_control` | 3.078 ± 0.036 | 3.494 ± 0.026 | 0.416 | 0.062 ± 0.012 | 0.148 ± 0.019 |
+| `flow_heldout_dfm_linear` | 3.051 ± 0.030 | 3.526 ± 0.025 | 0.475 | 0.065 ± 0.009 | 0.155 ± 0.019 |
+| `flow_heldout_dfm_cubic` | 2.997 ± 0.029 | 3.571 ± 0.030 | 0.574 | 0.064 ± 0.008 | 0.155 ± 0.021 |
+
+- DFM arms fit training as well or better but generalize worse, in 4/4 seeds (+0.032 linear, +0.077 cubic). All
+  held-out values sit near the smoothed unigram reference (3.446), far from bigram (2.927); metrics differ, so this is
+  indicative only. Nothing is memorized at this budget.
+
+### 11c. Same experiments at the tuned rate 8e-3 (`results/flow_lr0.008.json`, `results/heldout_lr0.008.json`)
+
+| Arm | memorization CE (1800) | held-out CE | train CE (held-out run) |
+|---|---:|---:|---:|
+| control `1/p` | 0.082 ± 0.106 | 3.591 ± 0.045 | 3.074 ± 0.034 |
+| DFM linear | 0.073 ± 0.052 | 3.675 ± 0.064 | 2.988 ± 0.062 |
+| DFM cubic | 0.034 ± 0.027 | 3.805 ± 0.079 | 2.913 ± 0.144 |
+
+No memorization effect detectable (as at 1e-3); held-out worse for both DFM arms in 4/4 seeds (+0.084 / +0.214),
+train CE lower in 4/4; train-held-out gaps widen to 0.52–0.89. Sampling saturates at this rate (ties in 10-11 of 12
+runs).
+
+## 12. Seeded re-measurement of §1 and the 600-step row of §7 (seeds 0-4; dense/patch seeds 0-2)
+
+| Config | n | min loss mean ± sd | last-100 mean | steps to ≤1.0 |
+|---|---:|---:|---:|---|
+| `baseline` (liz2) | 5 | 0.273 ± 0.309 | 0.387 | 187–344 |
+| `attn_vanilla` | 5 | 0.336 ± 0.177 | 0.607 | 234–303 |
+| `codec_conv_cpg8` | 5 | 0.054 ± 0.018 | 0.067 | 156–203 |
+| `codec_conv_dense` | 3 | 0.024 ± 0.001 | 0.028 | 105–120 |
+| `codec_patch` | 3 | 0.017 ± 0.001 | 0.019 | 85–88 |
+| `liz2_separate_qkv` | 5 | 0.179 ± 0.098 | 0.272 | 182–268 |
+
+- The codec ranking `patch < dense < cpg8 < depthwise` holds on every seed measured.
+- `liz2` vs `vanilla`: not reproduced (min loss lower on only 3/5 seeds; means overlap).
+- Shared vs separate QKV: not reproduced either (shared lower on only 2/5 seeds). The §7 first-row cause was never
+  isolated (those runs were unseeded).
+- Not re-run: §2–§6 sweeps, the 3000-step and frozen-QKV checks of §7. Raw curves regenerate with `--save-curve`.
+
+## 13. Curriculum vs no curriculum (1800 steps, seeds 0-3, reference CE)
+
+| Arm | seed 0 | seed 1 | seed 2 | seed 3 | mean ± sd |
+|---|---:|---:|---:|---:|---:|
+| curriculum | 0.219 | 0.015 | 0.065 | 0.204 | 0.126 ± 0.102 |
+| no curriculum | 0.237 | 0.052 | 0.059 | 0.213 | 0.140 ± 0.099 |
+
+Paired difference -0.014 ± 0.018, lower on 3/4 seeds: no detectable effect; same at 8e-3 (-0.015 ± 0.149, 2/4). No
+instability without the curriculum, contrary to the informal motivation in the paper.
 
 ## Takeaways
 
-- **Codec choice dominates**; depth, MoE top-k, and QKV-sharing barely move the needle
-  once enough steps or real data are used (§2, §3, §7).
-- **§7 is a worked example of correlation vs. causation**: a striking single-run,
-  single-config result (shared QKV converging faster) did not survive 3 independent
-  controls (more steps, more diverse data, a gradient-signal control) - it reversed
-  under the strictest one. Treat any single-run architecture claim from this sandbox as
-  a hypothesis to check, not a conclusion.
-- **None of this changes production defaults** (`codec_mode="conv"`, `attn_type="liz2"`,
-  `codec_conv_channels_per_group=None`). These are tiny memorization sanity checks, not
-  generalization benchmarks - `max_len`/`batch_size`/depth results in particular may not
-  transfer to real, diverse data at scale.
-- Memory gate and `n_layers=8` remain inconclusive (too few steps / too little compute
-  budget respectively) - flagged, not resolved.
+- Codec choice dominates; depth, MoE top-k and QKV sharing barely move the needle once enough steps or real data are used.
+- §7 is a worked example of correlation vs causation: treat any single-run architecture claim from this sandbox as a hypothesis.
+- None of this changes production defaults (`codec_mode="conv"`, `attn_type="liz2"`): tiny memorization checks, not generalization benchmarks.
+- Memory gate and `n_layers=8` remain inconclusive (too few steps / too little compute) — flagged, not resolved.
+- Flow arms (§11): no training-objective effect on memorization; on unseen passages the `1/p` control is slightly better (4/4 seeds); `generate()` is above `dfm_sample`.

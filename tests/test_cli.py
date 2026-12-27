@@ -20,7 +20,7 @@ def test_load_raw_config_reads_yaml(tmp_path):
     assert _load_raw_config(path) == {"train": {"lr": 0.001}}
 
 
-@pytest.mark.parametrize("value", ["true", "false", "null", "3", "1.5", "-2"])
+@pytest.mark.parametrize("value", ["true", "false", "null", "3", "1.5", "-2", "3e-4", "[1, 2]", '{"a": 1}'])
 def test_looks_like_json_true_for_json_scalars(value):
     assert _looks_like_json(value) is True
 
@@ -53,6 +53,30 @@ def test_apply_overrides_keeps_plain_strings_as_strings():
     result = _apply_overrides(cfg, ["train.run_dir=/tmp/my_run"])
 
     assert result["train"]["run_dir"] == "/tmp/my_run"
+
+
+def test_diffusion_only_keeps_the_curriculum_total_epochs():
+    import copy
+
+    from kairos.pipeline import TrainConfig
+
+    base = {"train": {"mae_epochs": 1, "transition_epochs": 1, "diffusion_epochs": 2}}
+
+    result = _apply_overrides(copy.deepcopy(base), ["train.mae_epochs=0", "train.transition_epochs=0"])
+    assert result["train"]["diffusion_epochs"] == 4
+    assert TrainConfig(**result["train"]).epochs == 4
+
+    # explicit length or the deprecated `epochs` shortcut still wins
+    explicit = _apply_overrides(
+        copy.deepcopy(base), ["train.mae_epochs=0", "train.transition_epochs=0", "train.diffusion_epochs=1"]
+    )
+    assert explicit["train"]["diffusion_epochs"] == 1
+    shortcut = _apply_overrides(copy.deepcopy(base), ["train.epochs=2"])
+    assert TrainConfig(**shortcut["train"]).epochs == 2
+
+    # a config that is already diffusion-only keeps its own length
+    full = {"train": {"mae_epochs": 0, "transition_epochs": 0, "diffusion_epochs": 1}}
+    assert _apply_overrides(full, [])["train"]["diffusion_epochs"] == 1
 
 
 def test_moe_bias_check_rejects_unknown_regime():
@@ -110,3 +134,23 @@ def test_overfit_defaults_mask_flags_to_none_and_seed_to_zero(monkeypatch, tmp_p
     assert calls["mask_p_max"] is None
     assert calls["mask_reweight"] is None
     assert calls["seed"] == 0
+
+
+def test_apply_overrides_parses_scientific_floats_and_json_lists():
+    result = _apply_overrides({}, ["train.lr=3e-4", 'data.text_examples=[{"modality": "text", "text": "hi"}]'])
+
+    assert result["train"]["lr"] == 3e-4
+    assert result["data"]["text_examples"] == [{"modality": "text", "text": "hi"}]
+
+
+def test_overfit_save_curve_writes_per_step_losses(monkeypatch, tmp_path):
+    from typer.testing import CliRunner
+
+    config, curve = tmp_path / "cfg.yaml", tmp_path / "curve.json"
+    config.write_text("model: {}\ndata: {}\ntrain: {}\n")
+    monkeypatch.setattr(cli_mod, "build_pipeline", lambda *a, **k: "FAKE_PIPE")
+    monkeypatch.setattr(cli_mod, "overfit_with_progress", lambda pipe, **kw: [{"loss": 2.0}, {"loss": 1.5}])
+
+    result = CliRunner().invoke(cli_mod.app, ["overfit", str(config), "--save-curve", str(curve)])
+
+    assert result.exit_code == 0 and json.loads(curve.read_text()) == [2.0, 1.5]

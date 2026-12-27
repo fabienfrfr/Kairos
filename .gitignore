@@ -1,3 +1,6 @@
+.datasets-branch/
+/data/
+
 uv.lock
 project_structure.json
 project_structure*
@@ -245,3 +248,5 @@ __marimo__/
 
 # ai
 .aider*
+outbox_kairos.zip
+gpu_bench.json

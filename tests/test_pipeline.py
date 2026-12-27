@@ -1,4 +1,5 @@
 import copy
+import importlib.util
 import json
 import math
 import os
@@ -19,8 +20,15 @@ from kairos.pipeline import (
     _bf16_hardware_available,
     _resolve_amp_dtype,
 )
+from kairos.stability import cache_is_finite
 from kairos.tokenizer import Modality
 from kairos.utils import TrainingSummary, count_parameters
+
+
+@pytest.fixture(autouse=True)
+def _cuda_build_without_hip(monkeypatch):
+    # amp tests simulate NVIDIA GPUs; a ROCm torch build (hip set) must not change their outcome
+    monkeypatch.setattr(torch.version, "hip", None)
 
 
 def make_example(modality, caption=None, source="test", **fields):
@@ -65,9 +73,7 @@ def multimodal_examples(rng):
 
 @pytest.fixture
 def model_config():
-    return KairosConfig(
-        d_model=32, n_heads=4, n_layers=4, num_modalities=8, attnres_block_size=2, intermediate_size=64
-    )
+    return KairosConfig(d_model=32, n_heads=4, n_layers=4, num_modalities=8, attnres_block_size=2, intermediate_size=64)
 
 
 @pytest.fixture
@@ -222,6 +228,27 @@ def test_default_build_without_cuda_does_not_compile(built_pipeline):
 _needs_real_cuda = pytest.mark.skipif(not torch.cuda.is_available(), reason="needs a real CUDA device")
 
 
+_REAL_CUDA_IS_AVAILABLE = torch.cuda.is_available
+_REAL_HAS_TRITON = importlib.util.find_spec("triton") is not None
+
+
+@pytest.fixture(autouse=True)
+def _pretend_triton_when_cuda_mocked(monkeypatch):
+    """Compile-path tests mock CUDA availability; simulate Triton too on Windows without it."""
+    if _REAL_HAS_TRITON:
+        yield
+        return
+    real_find_spec = importlib.util.find_spec
+
+    def _find_spec(name, *args, **kwargs):
+        if name == "triton" and torch.cuda.is_available is not _REAL_CUDA_IS_AVAILABLE:
+            return object()
+        return real_find_spec(name, *args, **kwargs)
+
+    monkeypatch.setattr(pipeline_module.importlib.util, "find_spec", _find_spec)
+    yield
+
+
 @_needs_real_cuda
 def test_build_compiles_model_forward_when_cuda_available(tmp_path, model_config, text_examples, monkeypatch):
     monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
@@ -231,6 +258,13 @@ def test_build_compiles_model_forward_when_cuda_available(tmp_path, model_config
 
     assert pipe.compiled is True
     assert pipe.model_forward is not pipe.model
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="needs a real CUDA device")
+def test_compile_backend_unavailable_without_triton(monkeypatch):
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    monkeypatch.setattr("importlib.util.find_spec", lambda name: None)
+    assert pipeline_module._compile_backend_available() is False
 
 
 @_needs_real_cuda
@@ -319,6 +353,7 @@ def test_build_leaves_compile_threads_untouched_without_cuda(
     assert torch._inductor.config.compile_threads == 8
 
 
+@pytest.mark.slow
 def test_build_and_train_actually_compile_on_cpu_when_forced(
     tmp_path, model_config, text_examples, multimodal_examples, monkeypatch
 ):
@@ -417,8 +452,13 @@ def test_optimizer_uses_fused_adamw_when_cuda_available(tmp_path, model_config, 
     assert pipe.optimizer.defaults["fused"] is True
 
 
-def test_optimizer_is_not_fused_without_cuda(built_pipeline):
-    assert built_pipeline.optimizer.defaults["fused"] is False
+def test_optimizer_is_not_fused_without_cuda(tmp_path, model_config, text_examples, monkeypatch):
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    pipe = _unbuilt_pipe(tmp_path, model_config, text_examples)
+
+    pipe.build()
+
+    assert pipe.optimizer.defaults["fused"] is False
 
 
 # --------------------------------------------------------------------- num_workers
@@ -476,6 +516,7 @@ def test_build_loader_num_workers_matches_capped_value(tmp_path, model_config, t
     assert pipe.loader.num_workers == 0
 
 
+@pytest.mark.slow
 def test_training_converges_with_moe_enabled(tmp_path):
     # regression: use_moe=True used to NaN or block convergence; keep MoE small here
     model_config = KairosConfig(
@@ -496,6 +537,7 @@ def test_training_converges_with_moe_enabled(tmp_path):
     assert last_epochs_avg < first_epochs_avg
 
 
+@pytest.mark.slow
 def test_training_converges_with_attnres_block_size_four(tmp_path):
     # cover attnres_block_size=4 (defaults to 1 elsewhere)
     model_config = KairosConfig(d_model=64, n_heads=4, n_layers=3, attnres_block_size=4)
@@ -511,6 +553,7 @@ def test_training_converges_with_attnres_block_size_four(tmp_path):
     assert all(math.isfinite(row["loss"]) for row in logs)
 
 
+@pytest.mark.slow
 def test_training_converges_with_moe_and_attnres_block_size_four(tmp_path):
     # regression: the exact MoE + attnres_block_size combination the user reported
     model_config = KairosConfig(
@@ -537,6 +580,7 @@ def test_training_converges_with_moe_and_attnres_block_size_four(tmp_path):
     assert last_epochs_avg < first_epochs_avg
 
 
+@pytest.mark.slow
 def test_training_converges_at_realistic_width_shallow_depth(tmp_path):
     # full-width (d_model=768) but trimmed batch/epochs/seq-len to stay fast in CI
     model_config = KairosConfig(d_model=768, n_heads=12, n_layers=2)
@@ -636,7 +680,7 @@ def test_memory_gate_blends_state_t_with_external_bank(tmp_path):
     real_shape = (n_heads, head_dim, 2 * head_dim)
 
     bank = KairosMultiCache(model_config)
-    bank.caches[0].ssm_caches[layer_idx] = torch.randn(5, *real_shape)
+    bank.caches[0].ssm_caches[layer_idx] = torch.randn(5, *real_shape, device=pipe.device)
 
     out = gate_memory_bank(pipe.model, [bank], batch_size=2)
     assert out.caches[0].ssm_caches[layer_idx].shape == (2, *real_shape)
@@ -645,6 +689,7 @@ def test_memory_gate_blends_state_t_with_external_bank(tmp_path):
     assert all(math.isfinite(row["loss"]) for row in logs)
 
 
+@pytest.mark.slow
 def test_training_converges_on_easy_repeated_text(tmp_path, model_config):
     # a small, highly repetitive corpus should converge fast
     texts = [{"modality": "text", "text": "the quick brown fox jumps over the lazy dog"}] * 8
@@ -772,6 +817,7 @@ def test_train_epochs_shortcut_uses_target_mask_values_from_step_zero(
     assert pipe.hf_trainer.mask_reweight == 1.0  # continuous blend factor now, not a bool identity
 
 
+@pytest.mark.slow
 def test_train_single_pipeline_moves_through_mae_transition_diffusion_stages(
     tmp_path, model_config, text_examples, multimodal_examples
 ):
@@ -846,6 +892,7 @@ def test_train_zero_transition_epochs_jumps_straight_from_mae_to_diffusion(
     assert all(v == pytest.approx(1.0) for v in seen_p_max[steps_per_epoch:])
 
 
+@pytest.mark.slow
 def test_train_resume_mid_curriculum_recovers_correct_stage(tmp_path, model_config, text_examples, multimodal_examples):
     """Resuming from a checkpoint taken mid-curriculum must land in the right stage automatically
     — the stage is a pure function of the persisted global_step, not of which pipeline/stage
@@ -1477,23 +1524,23 @@ def test_save_async_write_completes_after_flush(built_pipeline, tmp_path):
 
 
 def test_async_save_does_not_block_caller(built_pipeline, tmp_path, monkeypatch):
-    """Regression test: wait=False must return immediately, not block on a slow write."""
-    import time
+    """Regression test: wait=False must return while the write is still parked (no wall-clock)."""
+    import threading
 
+    release = threading.Event()
     real_save = torch.save
 
-    def _slow_save(payload, path):
-        time.sleep(0.3)
+    def _parked_save(payload, path):
+        release.wait(timeout=30)
         real_save(payload, path)
 
-    monkeypatch.setattr(torch, "save", _slow_save)
+    monkeypatch.setattr(torch, "save", _parked_save)
     path = tmp_path / "slow.pt"
 
-    start = time.monotonic()
     built_pipeline._save(path, loss_val=0.5, epoch=1, wait=False)
-    elapsed = time.monotonic() - start
 
-    assert elapsed < 0.2  # returned well before the 0.3s write finished
+    assert not path.exists()  # returned before the writer thread could finish
+    release.set()
     built_pipeline._flush_checkpoint_writes()
     assert path.exists()
 
@@ -1510,6 +1557,7 @@ def test_flush_checkpoint_writes_reraises_background_failure(built_pipeline, tmp
         built_pipeline._flush_checkpoint_writes()
 
 
+@pytest.mark.slow
 def test_train_flushes_pending_checkpoint_before_hub_push(tmp_path, model_config, text_examples, monkeypatch):
     """train() must flush the async last.pt write before the hub push reads it."""
     monkeypatch.setattr("huggingface_hub.HfApi.create_repo", lambda self, repo_id, **kw: None)
@@ -1536,11 +1584,11 @@ def test_train_flushes_pending_checkpoint_before_hub_push(tmp_path, model_config
     assert any(b for name, b in uploaded_bytes.items() if name.endswith("last.pt"))
 
 
-def test_train_unlinks_last_ckpt_only_after_pending_write_lands(built_pipeline):
-    """Regression test: unlink() must flush pending writes first, not race the final async save."""
+def test_train_flushes_last_ckpt_writes_before_finishing(built_pipeline):
+    """Regression test: train() must flush pending async writes at completion, not race the final save."""
     built_pipeline.train()
 
-    assert not (built_pipeline.ckpt_dir / "last.pt").exists()
+    assert (built_pipeline.ckpt_dir / "last.pt").exists()  # kept on disk even after a clean finish
     assert built_pipeline._pending_ckpt_futures == []
 
 
@@ -1565,6 +1613,7 @@ def test_build_creates_hub_repo_when_configured(tmp_path, model_config, text_exa
     assert calls == [("me/kairos-test", {"private": False, "exist_ok": True})]
 
 
+@pytest.mark.slow
 def test_train_pushes_checkpoints_to_hub_at_save_every(tmp_path, model_config, text_examples, monkeypatch):
     monkeypatch.setattr("huggingface_hub.HfApi.create_repo", lambda self, repo_id, **kw: None)
     pushed = []
@@ -1585,6 +1634,7 @@ def test_train_pushes_checkpoints_to_hub_at_save_every(tmp_path, model_config, t
     assert any("step_" in p for p in pushed)
 
 
+@pytest.mark.slow
 def test_train_does_not_push_when_hub_push_disabled(built_pipeline, monkeypatch):
     pushed = []
     monkeypatch.setattr("huggingface_hub.HfApi.upload_file", lambda self, **kw: pushed.append(kw))
@@ -1690,6 +1740,103 @@ def test_train_calls_compute_loss_with_model_forward_not_bare_model(built_pipeli
 
     assert seen_models  # at least one training step ran
     assert all(m is built_pipeline.model_forward for m in seen_models)
+
+
+def test_nan_batch_resets_memory_gate_cache_instead_of_propagating(tmp_path, text_examples, monkeypatch):
+    """A poisoned recurrent state must be dropped on a non-finite loss, not fed to the next batch."""
+    cfg = KairosConfig(
+        d_model=32, n_heads=4, n_layers=4, num_modalities=8, attnres_block_size=2, intermediate_size=64,
+        use_memory_gate=True,
+    )
+    data_config = DataConfig(text_examples=text_examples, max_len=64, batch_size=1)
+    train_config = TrainConfig(epochs=1, save_every=100, run_dir=str(tmp_path / "run"), max_consecutive_nan=3)
+    pipe = KairosMultimodalPipeline(cfg, data_config, train_config)
+    pipe.build()
+
+    real_multi_cache = pipeline_module.KairosMultiCache
+    caches_created = []
+
+    def _poison_first_cache(config):
+        cache = real_multi_cache(config)
+        caches_created.append(cache)
+        if len(caches_created) == 1:  # a NaN lands in the recurrent state on the first batch
+            for c in cache.caches:
+                c.ssm_caches[0] = torch.full((1, 1), float("nan"))
+        return cache
+
+    real_compute_loss = pipe.hf_trainer.compute_loss
+    calls = {"n": 0}
+
+    def _compute_loss(model, batch, **kw):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return torch.tensor(float("nan"), requires_grad=True)
+        return real_compute_loss(model, batch, **kw)
+
+    monkeypatch.setattr(pipeline_module, "KairosMultiCache", _poison_first_cache)
+    monkeypatch.setattr(pipe.hf_trainer, "compute_loss", _compute_loss)
+
+    with pytest.warns(UserWarning, match="non-finite"):
+        logs = pipe.train(resume=False)
+
+    assert pipe.skipped_nonfinite_steps == 1
+    assert all(math.isfinite(row["loss"]) for row in logs)
+    assert pipe.nan_log[0]["cache_nonfinite"] is True
+    assert len(caches_created) >= 2 and cache_is_finite(caches_created[1])
+
+
+def test_memory_gate_does_not_amplify_recurrent_state():
+    """The gate must be contractive across batches: a gain > 1 makes the cache explode to NaN."""
+    from kairos.modeling import KairosDiffusionFM, KairosMultiCache, gate_memory_bank
+
+    cfg = KairosConfig(d_model=32, n_heads=2, n_layers=2, use_memory_gate=True)
+    model = KairosDiffusionFM(cfg)
+    bank = KairosMultiCache(cfg)
+    layer = model.backbones[0].deltanet_layer_indices[0]
+    head_dim = cfg.hidden_size // cfg.num_attention_heads
+    real_shape = (cfg.num_attention_heads, head_dim, 2 * head_dim)
+    bank.caches[0].ssm_caches[layer] = torch.full((2, *real_shape), 25.0)
+    bank.caches[0].ssm_caches[layer][0, 0, 0, 0] = 1000.0  # a large state must stay bounded
+
+    state = bank
+    for _ in range(6):
+        state = gate_memory_bank(model, [state], batch_size=2)
+        assert torch.isfinite(state.caches[0].ssm_caches[layer]).all()
+        assert float(state.caches[0].ssm_caches[layer].detach().abs().max()) <= 1000.0
+
+
+def test_memory_gate_is_convex_and_non_expansive():
+    """Even with the learned gate saturated, the state must stay inside the convex hull of its inputs."""
+    from kairos.modeling import KairosMemoryGate
+
+    state_dim = 16
+    gate = KairosMemoryGate(state_dim=state_dim)
+    with torch.no_grad():
+        gate.gate_logit.fill_(20.0)  # sigmoid ~ 1: no damping from the blend gate
+    state_t = torch.randn(3, state_dim) * 100.0
+    memory = torch.randn(4, state_dim) * 50.0
+    out = gate(state_t, memory)
+    bound = max(float(state_t.abs().max()), float(memory.abs().max()))
+    assert torch.isfinite(out).all()
+    assert out.detach().abs().max().item() <= bound + 1e-5
+    assert out.dtype == state_t.dtype
+
+
+def test_optimizer_step_skips_nonfinite_gradients(built_pipeline, monkeypatch):
+    """A NaN gradient must not be applied to the weights."""
+    before = {n: p.detach().clone() for n, p in built_pipeline.model.named_parameters()}
+    first_param = next(iter(built_pipeline.model.parameters()))
+    loss = first_param.sum() * 0.0
+    real_backward = torch.Tensor.backward
+
+    def _poison_backward(tensor, *args, **kwargs):
+        real_backward(tensor, *args, **kwargs)
+        first_param.grad.fill_(float("nan"))
+
+    monkeypatch.setattr(torch.Tensor, "backward", _poison_backward)
+    assert built_pipeline._optimizer_step(loss, built_pipeline.optimizer, built_pipeline.scheduler) is False
+    for name, param in built_pipeline.model.named_parameters():
+        assert torch.equal(param.detach(), before[name])
 
 
 def test_train_skips_nonfinite_loss_batches(built_pipeline, monkeypatch):
@@ -1852,6 +1999,8 @@ def test_inspect_batch_exposes_raw_numeric_ids(built_pipeline):
 
 def test_inspect_batch_flags_a_degenerate_repeated_run(built_pipeline):
     real_batch = next(iter(built_pipeline.loader))
+    real_batch["mask"][0, :30] = 1  # whatever the shuffle order is, row 0 has 30 real tokens: the run is not padding
+    real_batch["mask"][0, 30:] = 0
     real_batch["input_ids"][0, 5:25] = 42  # 20 identical ids in a
 
     class _FakeLoader:
@@ -1984,7 +2133,7 @@ def test_progress_callback_still_called_on_nonfinite_loss(built_pipeline, monkey
     assert len(seen_steps) == len(built_pipeline.loader) * built_pipeline.train_config.epochs
 
 
-def test_last_ckpt_not_written_every_step(built_pipeline, monkeypatch):
+def test_last_ckpt_written_every_step(built_pipeline, monkeypatch):
     save_calls = []
     real_save = built_pipeline._save
 
@@ -1993,14 +2142,36 @@ def test_last_ckpt_not_written_every_step(built_pipeline, monkeypatch):
         return real_save(path, loss_val, epoch, wait=wait)
 
     monkeypatch.setattr(built_pipeline, "_save", _tracking_save)
-    built_pipeline.train_config.last_ckpt_every = 1000  # higher than total steps in
     built_pipeline.train(resume=False)
 
-    # last.pt is only written at epoch boundaries, not every step
+    # last.pt is rewritten after every step: any crash mid-run is resumable from the latest state
     last_pt_saves = save_calls.count("last.pt")
-    assert last_pt_saves <= built_pipeline.train_config.epochs
+    assert last_pt_saves >= len(built_pipeline.log_rows)
 
 
+def test_best_plain_ce_gated_to_diffusion_stage(built_pipeline, monkeypatch):
+    """MAE-phase evaluations never take the best.pt slot; selection opens at the diffusion stage."""
+
+    def fake(self, loader, n, **kw):
+        return {"all": 2.5}
+
+    monkeypatch.setattr(pipeline_module, "plain_ce_by_modality", fake)
+    built_pipeline.train_config.plain_ce_batches = 2
+    built_pipeline._diffusion_start = 10
+
+    # before the diffusion stage starts, even a very low plain CE does not move best_plain_ce
+    built_pipeline._log_eval_metrics(9, {"loss": 3.0, "batches": 1})
+    assert not math.isfinite(built_pipeline.best_plain_ce)
+    assert not (built_pipeline.ckpt_dir / "best.pt").exists()
+
+    # once diffusion runs, the same criterion takes the slot and writes best.pt
+    built_pipeline._log_eval_metrics(10, {"loss": 2.6, "batches": 1})
+    assert built_pipeline.best_plain_ce == 2.5
+    built_pipeline._flush_checkpoint_writes()  # best.pt is written asynchronously (wait=False)
+    assert (built_pipeline.ckpt_dir / "best.pt").exists()
+
+
+@pytest.mark.slow
 def test_train_logs_periodic_eval_loss(tmp_path, model_config):
     texts = [{"modality": "text", "text": "the quick brown fox jumps over the lazy dog " * 10}] * 8
     eval_texts = [{"modality": "text", "text": "a completely different held-out sentence " * 8}] * 4
@@ -2030,6 +2201,7 @@ def test_train_logs_periodic_eval_loss(tmp_path, model_config):
 
 
 # --------------------------------------------------------- fractional-epoch eval cadence
+@pytest.mark.slow
 def test_eval_every_epochs_default_runs_seven_times_over_full_curriculum(tmp_path, model_config):
     """Default cadence: eval at step 0, then every 0.5 epoch. mae+transition+diffusion=3
     epochs by default -> 6 periodic evals + 1 at start = 7."""
@@ -2120,6 +2292,7 @@ def test_overfit_test_log_every_zero_stays_silent(tmp_path, model_config, capsys
     assert "step " not in out  # only the final one-line summary should print, not per-step lines
 
 
+@pytest.mark.slow
 def test_overfit_test_drives_loss_down_and_restores_state(tmp_path, model_config):
     texts = [{"modality": "text", "text": "the quick brown fox jumps over the lazy dog " * 10}] * 16
     data_config = DataConfig(text_examples=texts, max_len=64, batch_size=2)
@@ -2202,8 +2375,9 @@ def test_overfit_test_default_skips_stages_with_zero_epochs(tmp_path, model_conf
     pipe.hf_trainer.compute_loss = spy
     pipe.overfit_test(n_examples=16, steps=5)
 
-    assert all(v == pytest.approx(0.3) for v in captured_p_max)
-    assert all(v == pytest.approx(0.0) for v in captured_reweight)
+    # the 5 training steps come first; later calls are the reference-loss yardstick
+    assert all(v == pytest.approx(0.3) for v in captured_p_max[:5])
+    assert all(v == pytest.approx(0.0) for v in captured_reweight[:5])
 
 
 def test_overfit_test_mask_override_is_applied_and_restored(tmp_path, model_config):
@@ -2226,8 +2400,8 @@ def test_overfit_test_mask_override_is_applied_and_restored(tmp_path, model_conf
     pipe.hf_trainer.compute_loss = spy
     pipe.overfit_test(n_examples=16, steps=3, mask_p_max=0.3, mask_reweight=False)
 
-    assert all(v == 0.3 for v in captured_p_max)
-    assert all(v == 0.0 for v in captured_reweight)  # continuous blend factor now, not a bool identity
+    assert all(v == 0.3 for v in captured_p_max[:3])  # later calls are the reference-loss yardstick
+    assert all(v == 0.0 for v in captured_reweight[:3])  # continuous blend factor now, not a bool identity
     # restored to the pipe's original (Stage 2 / diffusion) settings after the call
     assert pipe.hf_trainer.mask_p_max == 1.0
     assert pipe.hf_trainer.mask_reweight is True
@@ -2297,3 +2471,84 @@ def test_preview_tokenized_runs_without_raising(built_pipeline, monkeypatch):
     monkeypatch.setattr(plt, "show", lambda: None)
     built_pipeline.preview_tokenized(n=3, split="train")
     built_pipeline.preview_tokenized(n=2, modality="control", split="train")
+
+
+def test_train_raises_clear_error_when_dataset_is_smaller_than_one_batch(tmp_path, model_config, text_examples):
+    data_config = DataConfig(text_examples=text_examples[:1], max_len=64, batch_size=64, drop_last=True)
+    train_config = TrainConfig(epochs=1, run_dir=str(tmp_path / "run"))
+    pipe = KairosMultimodalPipeline(model_config, data_config, train_config)
+
+    pipe.build()
+
+    with pytest.raises(ValueError, match="no training batch"):
+        pipe.train()
+
+
+def test_overfit_test_reports_reference_loss_and_keeps_mask_path(tmp_path, model_config):
+    texts = [{"modality": "text", "text": "the quick brown fox jumps over the lazy dog " * 10}] * 16
+    data_config = DataConfig(text_examples=texts, max_len=64, batch_size=2)
+    train_config = TrainConfig(epochs=1, run_dir=str(tmp_path / "run"), mask_path="cubic", mask_reweight=False)
+    pipe = KairosMultimodalPipeline(model_config, data_config, train_config)
+    pipe.build()
+    pipe.overfit_test(n_examples=16, steps=3, mask_p_max=1.0, mask_reweight=False)
+    assert math.isfinite(pipe.overfit_reference_loss) and pipe.hf_trainer.mask_path == "cubic"
+
+
+def test_train_config_rejects_unknown_mask_path():
+    with pytest.raises(ValueError, match="mask_path"):
+        TrainConfig(mask_path="quadratic")
+
+
+def test_overfit_test_reports_sampling_accuracy_for_both_samplers(tmp_path, model_config):
+    texts = [{"modality": "text", "text": "the quick brown fox jumps over the lazy dog " * 10}] * 16
+    data_config = DataConfig(text_examples=texts, max_len=64, batch_size=2)
+    pipe = KairosMultimodalPipeline(model_config, data_config, TrainConfig(epochs=1, run_dir=str(tmp_path / "run")))
+    pipe.build()
+    pipe.overfit_test(n_examples=16, steps=3, mask_p_max=1.0, mask_reweight=False)
+    assert set(pipe.overfit_sampling_accuracy) == {"dfm_8", "gen_8", "dfm_16", "gen_16"}
+    assert all(0.0 <= v <= 1.0 for v in pipe.overfit_sampling_accuracy.values())
+
+
+def test_overfit_test_is_reproducible_for_a_fixed_seed(tmp_path, model_config):
+    texts = [{"modality": "text", "text": "the quick brown fox jumps over the lazy dog " * 10}] * 16
+    data_config = DataConfig(text_examples=texts, max_len=64, batch_size=2)
+    pipe = KairosMultimodalPipeline(model_config, data_config, TrainConfig(epochs=1, run_dir=str(tmp_path / "run")))
+    pipe.build()
+    runs, accs = [], []
+    for _ in range(2):
+        runs.append(pipe.overfit_test(n_examples=16, steps=4, seed=3, mask_p_max=1.0, mask_reweight=False))
+        accs.append(pipe.overfit_sampling_accuracy)
+    assert [r["loss"] for r in runs[0]] == [r["loss"] for r in runs[1]]
+    assert accs[0] == accs[1]
+
+
+def test_overfit_test_reports_heldout_loss_only_on_unseen_examples(tmp_path, model_config):
+    texts = [{"modality": "text", "text": f"passage {i} " + "abcdefgh" * 12} for i in range(24)]
+    data_config = DataConfig(text_examples=texts, max_len=64, batch_size=2)
+    pipe = KairosMultimodalPipeline(model_config, data_config, TrainConfig(epochs=1, run_dir=str(tmp_path / "run")))
+    pipe.build()
+    pipe.overfit_test(n_examples=8, steps=3, mask_p_max=1.0, mask_reweight=False, heldout=6)
+    assert math.isfinite(pipe.overfit_heldout_loss)
+    pipe.overfit_test(n_examples=8, steps=3, mask_p_max=1.0, mask_reweight=False)
+    assert pipe.overfit_heldout_loss is None
+
+
+def test_train_config_rejects_unknown_optimizer_and_sampling():
+    with pytest.raises(ValueError, match="optimizer"):
+        TrainConfig(optimizer="sgd")
+    with pytest.raises(ValueError, match="mask_sampling"):
+        TrainConfig(mask_sampling="sobol")
+    assert TrainConfig(adam_betas=[0.9, 0.95]).adam_betas == (0.9, 0.95)
+
+
+def test_overfit_test_runs_with_muon_hybrid_warmup_and_stratified_sampling(tmp_path, model_config):
+    texts = [{"modality": "text", "text": "the quick brown fox jumps over the lazy dog " * 10}] * 16
+    data_config = DataConfig(text_examples=texts, max_len=64, batch_size=2)
+    train_config = TrainConfig(
+        epochs=1, run_dir=str(tmp_path / "run"), optimizer="muon_hybrid", warmup_frac=0.2, mask_sampling="stratified"
+    )
+    pipe = KairosMultimodalPipeline(model_config, data_config, train_config)
+    pipe.build()
+    logs = pipe.overfit_test(n_examples=16, steps=5, mask_p_max=1.0, mask_reweight=False)
+    assert all(math.isfinite(r["loss"]) for r in logs) and math.isfinite(pipe.overfit_reference_loss)
+    assert pipe.hf_trainer.mask_sampling == "stratified"

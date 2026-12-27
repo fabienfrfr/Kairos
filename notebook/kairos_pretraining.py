@@ -227,7 +227,7 @@ def _():
     # set to 0 to isolate whether the backbone itself can memorize before blaming routing
     CFG_EXPERTS_PER_TOK = 1
     CFG_SHARED_EXPERTS = 1
-    CFG_INTERMEDIATE = 544  # raised to keep ~14-15M total params after d_model 88->64
+    CFG_INTERMEDIATE = 544  # measured 3.82M total parameters (1.31M active) at d_model 64
     CFG_USE_MEMORY_BANK = True  # cross-session DeltaNet state gating
     CFG_SHARE_BACKBONES = True  # share one backbone across all scales (saves ~75% params)
     CFG_CODEC_MODE = "conv"  # "conv" (fast, cuDNN) or "patch" (nn.Linear per scale)
