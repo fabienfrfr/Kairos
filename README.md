@@ -1,10 +1,25 @@
+<h1 align="center">
+<p>🌀 KairosFM</p>
+</h1>
+
 <p align="center">
-🌀 **KairosFM** — less parameters, more signal.
-<a href="https://pypi.org/project/kairos-fm/"><img alt="PyPI" src="https://img.shields.io/pypi/v/kairos-fm?color=orange&logo=pypi"></a>
-<a href="https://arxiv.org/abs/2610.12495"><img alt="arXiv" src="https://img.shields.io/badge/arXiv-kairos-blueviolet.svg"></a>
-<a href="https://github.com/fabienfrfr/kairos"><img alt="GitHub" src="https://img.shields.io/badge/github-fabienfrfr%2Fkairos-black?logo=github"></a>
-<a href="https://huggingface.co/ffurfaro"><img alt="Hugging Face" src="https://img.shields.io/badge/HuggingFace-model-yellow?logo=huggingface"></a>
+<a href="https://pypi.org/project/kairos-fm/">
+<img alt="PyPI" src="https://img.shields.io/pypi/v/kairos-fm?color=orange&logo=pypi">
+</a>
+<a href="https://arxiv.org/abs/2610.12495">
+<img alt="arXiv" src="https://img.shields.io/badge/arXiv-kairos-blueviolet.svg">
+</a>
+<a href="https://github.com/fabienfrfr/kairos">
+<img alt="GitHub" src="https://img.shields.io/badge/github-fabienfrfr%2Fkairos-black?logo=github">
+</a>
+<a href="https://huggingface.co/ffurfaro">
+<img alt="Hugging Face" src="https://img.shields.io/badge/HuggingFace-model-yellow?logo=huggingface">
+</a>
 </p>
+
+<h3 align="center">
+<p>Kairos Foundation Model — less parameters, more signal.</p>
+</h3>
 
 **Kairos** is an experimental byte-level, multimodal (text, image, audio, video, lidar, control), sparse-MoE diffusion model designed to be trained on a single local machine. Components: ByT5-style byte tokenizer, PyramidalCodec, LiZAttention2 (DeltaNet + sliding-window attention, shared Q/K/V/O), Attention Residuals, memory gate; objective: uniform-replacement denoising with an MAE → transition → diffusion curriculum.
 
