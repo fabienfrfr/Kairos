@@ -56,4 +56,5 @@ Runners of every paper experiment and analysis: readiness checks, learning curve
 The `exploration/` package next door holds the importable pieces these scripts use (example measures, planning, curve analysis).
 - `plot_stride_heatmap.py`: CE heatmaps of the stride sweep (modality x patch size along training).
 
-- `threshold_steps.py`: first step under each loss threshold, from the per-step curves.
+
+- `run_tab_sweeps.py`: the tab:sweeps variants. Every non-GPU experiment in one command: `python experiments.py` (repo root).

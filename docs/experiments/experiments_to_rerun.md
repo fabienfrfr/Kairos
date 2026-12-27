@@ -4,6 +4,11 @@ Run every command from the repository root, on a dedicated branch. Evidence for 
 single scale, plus `ablations/baseline.yaml` (4 scales, text, 150 steps, seed 0): loss 1.06 with the fixes, 5.13 without.
 Step 1 checks the other modalities at 4 scales.
 
+## One command
+
+`python experiments.py` does everything below except `fig:pilots`, in a copy of the repository, and
+resumes where it stopped. The sections below are the same commands one by one.
+
 ## 0. Setup (once, ZIP applied)
 
 ```bash
