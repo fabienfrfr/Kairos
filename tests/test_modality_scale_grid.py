@@ -22,6 +22,7 @@ def test_gain_is_floor_minus_unseen_ce():
     assert out["gain_large"] == pytest.approx([-0.5, 0.1])
 
 
+@pytest.mark.paper_numbers
 def test_grid_is_complete_equal_length_and_quoted_in_the_paper():
     summaries = grid.load_summaries()
     assert [(s["modality"], s["factor"]) for s in summaries] == grid.jobs()
@@ -39,6 +40,7 @@ def test_grid_is_complete_equal_length_and_quoted_in_the_paper():
     assert all(s["gain"][-1] < 0 and s["gain_large"][-1] < 0 for s in summaries)
 
 
+@pytest.mark.paper_numbers
 def test_plot_writes_a_pdf(tmp_path):
     pytest.importorskip("matplotlib")
     out = tmp_path / "grid.pdf"
@@ -55,6 +57,7 @@ def test_aggregate_seeds_returns_mean_and_range_and_rejects_other_schedules():
         lc.aggregate_seeds([run(1.0), run(1.0, step=5)], "train", "all")
 
 
+@pytest.mark.paper_numbers
 def test_plot_seeds_writes_a_pdf(tmp_path):
     pytest.importorskip("matplotlib")
     results = _ROOT / "docs" / "experiments" / "results"
@@ -65,6 +68,7 @@ def test_plot_seeds_writes_a_pdf(tmp_path):
     assert out.read_bytes().startswith(b"%PDF")
 
 
+@pytest.mark.paper_numbers
 def test_memorization_scaling_steps_grow_with_windows_and_results_match_the_paper(tmp_path):
     assert [mem.steps_for(w) for w in (2, 3, 5, 11)] == [600, 900, 1500, 3300]
     tex = (_ROOT / "docs" / "paper" / "kairos_paper.tex").read_text(encoding="utf-8")

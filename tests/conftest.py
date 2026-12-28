@@ -1,5 +1,6 @@
 import json
 import random
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -18,13 +19,21 @@ def pytest_addoption(parser):
     parser.addoption("--runslow", action="store_true", default=False, help="run tests marked slow")
 
 
+def pytest_configure(config):
+    config.addinivalue_line("markers", "paper_numbers: committed results must match the numbers quoted in the paper")
+
+
 def pytest_collection_modifyitems(config, items):
-    if config.getoption("--runslow") or "slow" in (config.getoption("-m") or ""):
-        return
-    skip_slow = pytest.mark.skip(reason="slow test: run with --runslow or -m slow")
-    for item in items:
-        if "slow" in item.keywords:
-            item.add_marker(skip_slow)
+    skips = {}
+    if not (config.getoption("--runslow") or "slow" in (config.getoption("-m") or "")):
+        skips["slow"] = "slow test: run with --runslow or -m slow"
+    # the paper stays at v2 while its experiments are rerun with the model fixes
+    if (Path(__file__).parents[1] / "docs" / "experiments" / "results" / "V3_IN_PROGRESS.md").exists():
+        skips["paper_numbers"] = "results are being regenerated for paper v3"
+    for keyword, reason in skips.items():
+        for item in items:
+            if keyword in item.keywords:
+                item.add_marker(pytest.mark.skip(reason=reason))
 
 
 def _row(modality, caption, **arrays):

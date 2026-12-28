@@ -49,6 +49,7 @@ def _require_results(*pairs: tuple[str, float | None]) -> None:
         )
 
 
+@pytest.mark.paper_numbers
 def test_committed_results_reproduce_the_numbers_quoted_in_the_paper():
     _require_results(("tables", None), ("flow", None), ("heldout", None), ("curriculum", None))
     tex = (Path(__file__).parents[1] / "docs" / "paper" / "kairos_paper.tex").read_text(encoding="utf-8")

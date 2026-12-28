@@ -6,31 +6,13 @@ Step 1 checks the other modalities at 4 scales.
 
 ## One command
 
-`python experiments.py` does everything below except `fig:pilots`, in a copy of the repository, and
-resumes where it stopped. The sections below are the same commands one by one.
-
-## 0. Setup (once, ZIP applied)
-
 ```bash
-git switch -c fixes
-pip install -e .          # or `uv sync --group dev --group scripts`
-make fetch-datasets       # needs huggingface.co; scripts can also read the GitHub `datasets` branch
-sed -i 's/^model:$/model:\n  codec_mixer_residual: true\n  absolute_positions: true\n  tie_word_embeddings: false/' \
-  configs/pretrain*.yaml configs/ablations/*.yaml
-
-# scripts skip finished runs: back up, then remove the old results
-mkdir -p ../results_before && cp -r docs/experiments/results docs/paper ../results_before/
-cd docs/experiments/results
-rm -rf overfit explore scale_grid memorization_scaling memorization_isolation lr_seeds learning_curves curves
-rm -f tables*.json flow*.json heldout*.json curriculum*.json training_algorithms.jsonl
-cd ../../..
-# old checkpoints and row caches must not be resumed
-for d in ~/.cache/kairos_explore /tmp/{scale_grid,memscale,memiso,learning_curves,curves,lr_seeds,ablations}; do
-  [ -e "$d" ] && mv "$d" "$d.before"
-done
+python experiments.py            # everything below except fig:pilots; resumes where it stopped
+python experiments.py --status
 ```
 
-`sed -i` is the GNU form (on macOS: `gsed`).
+Results are written to `docs/experiments/results/`: commit them. The fixes are already set in `configs/`, and the
+v2 results are in `docs/experiments/v2/results_v2.zip`. The sections below are the same commands one by one.
 
 ## 1. Check at 4 scales
 
@@ -38,7 +20,7 @@ done
 python scripts/experiments/overfit_suite.py --part multimodal
 ```
 
-Compare with `../results_before/results/overfit/report.md`.
+Compare with the v2 report (`overfit/report.md` in `docs/experiments/v2/results_v2.zip`).
 
 ## 2. One block per paper item
 

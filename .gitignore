@@ -250,3 +250,7 @@ __marimo__/
 .aider*
 outbox_kairos.zip
 gpu_bench.json
+
+# experiment results are committed, checkpoints are not
+!docs/experiments/results/*.jsonl
+/.work/

@@ -154,6 +154,7 @@ def test_bench_times_a_step_and_reports_finite_loss(tmp_path):
     )
 
 
+@pytest.mark.paper_numbers
 def test_real_data_results_reproduce_the_numbers_quoted_in_the_paper():
     results = _ROOT / "docs" / "experiments" / "results"
     tex = (_ROOT / "docs" / "paper" / "kairos_paper.tex").read_text(encoding="utf-8")

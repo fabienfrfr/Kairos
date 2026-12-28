@@ -21,6 +21,7 @@ def test_saved_plans_are_those_the_scripts_write():
         assert json.loads((pilot_plans.PLANS / f"{name}.json").read_text()) == json.loads(json.dumps(plan)), name
 
 
+@pytest.mark.paper_numbers
 def test_learning_curve_runs_follow_their_plan():
     plan = pilot_plans.plans()["learning_curves"]["plan"]
     for seed in plan["seeds"]:
@@ -30,6 +31,7 @@ def test_learning_curve_runs_follow_their_plan():
         assert config["seed"] == seed
 
 
+@pytest.mark.paper_numbers
 def test_memorization_runs_follow_their_plan():
     plan = pilot_plans.plans()["memorization_scaling"]["plan"]
     for n in plan["sizes"]:
@@ -54,6 +56,7 @@ def test_large_floors_are_quoted_in_the_paper():
         assert row.rstrip(" \\").endswith(f"{floors[name.upper()]['large']:.2f}"), name
 
 
+@pytest.mark.paper_numbers
 def test_isolation_arms_follow_their_plan_and_the_table_is_in_the_paper():
     summary = iso.summarize()
     assert list(summary) == list(iso.ARMS)

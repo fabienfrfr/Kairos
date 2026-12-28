@@ -1,5 +1,8 @@
 # flow-matching control arm: MDLM-style 1/p weighting, linear path; see docs/experiments/flow_matching.md
 model:
+  codec_mixer_residual: true
+  absolute_positions: true
+  tie_word_embeddings: false
   d_model: 64
   n_heads: 4
   n_layers: 1

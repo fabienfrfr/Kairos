@@ -1,5 +1,8 @@
 # AdamW, stratified draws of the noise level t; see docs/experiments/training_algorithms.md
 model:
+  codec_mixer_residual: true
+  absolute_positions: true
+  tie_word_embeddings: false
   d_model: 64
   n_heads: 4
   n_layers: 1

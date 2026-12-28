@@ -235,6 +235,9 @@ data:
     text: "TinyStories (GPT-4 generated children's stories) \u2014 \u2014 Transformer, ~8L \xD7 d64 Demonstrates\
       \ a 1M-param"
 model:
+  codec_mixer_residual: true
+  absolute_positions: true
+  tie_word_embeddings: false
   attn_type: liz2
   codec_mode: conv
   d_model: 64

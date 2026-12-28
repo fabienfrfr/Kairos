@@ -1,6 +1,6 @@
 """First step at which each per-step loss curve goes below each threshold, for every `curves/` folder given.
 
-Usage: python scripts/experiments/threshold_steps.py docs/experiments/results docs/experiments/results_fixed
+Usage: python scripts/experiments/threshold_steps.py docs/experiments/results
 Writes `threshold_steps.json` in each folder (null: never reached).
 """
 

@@ -90,6 +90,7 @@ def test_missing_modalities_flags_a_truncated_heldout_evaluation():
     assert lc.missing_modalities(full) == [] and lc.missing_modalities(cut) == ["LIDAR"]
 
 
+@pytest.mark.paper_numbers
 def test_learning_curve_results_reproduce_the_numbers_quoted_in_the_paper():
     results = _ROOT / "docs" / "experiments" / "results"
     tex = (_ROOT / "docs" / "paper" / "kairos_paper.tex").read_text(encoding="utf-8")
