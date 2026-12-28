@@ -23,6 +23,7 @@ SWEEP_ARMS = ("train_adamw", "train_adamw_tuned", "train_muon_hybrid")
 LRS = (5e-4, 1e-3, 2e-3, 4e-3, 8e-3, 1.6e-2, 3.2e-2)
 SWEEP_SEEDS, SWEEP_STEPS = (9, 10), 600
 FINAL_SEEDS, FINAL_STEPS = (0, 1, 2, 3), 1800
+CURVES = RESULTS.parent / "curves"
 LR_OF_ARM = {"train_stratified": "train_adamw", "train_antithetic": "train_adamw"}
 
 
@@ -59,17 +60,22 @@ def best_lr(records: list[dict], arm: str) -> float:
 def run_one(phase: str, arm: str, seed: int, steps: int, lr: float) -> dict:
     cmd = [sys.executable, "-m", "kairos.cli", "overfit", f"configs/ablations/{arm}.yaml", "--steps", str(steps)]
     cmd += ["--mask-p-max", "1.0", "--mask-reweight", "--seed", str(seed), "--lr", str(lr), "--log-every", "0"]
+    curve = CURVES / f"opt_{phase}_{arm}_seed{seed}_lr{lr:g}.json"  # loss at every step
+    curve.parent.mkdir(parents=True, exist_ok=True)
+    cmd += ["--save-curve", str(curve)]
     env = {**os.environ, "HF_HUB_OFFLINE": os.environ.get("HF_HUB_OFFLINE", "1")}
     base = {"phase": phase, "arm": arm, "seed": seed, "steps": steps, "lr": lr}
     try:
         out = subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True, check=True)
-        rec = {**base, **parse_output(out.stdout + out.stderr)}
+        rec = {**base, **parse_output(out.stdout + out.stderr), "curve": curve.name}
     except (subprocess.CalledProcessError, ValueError):
         # a diverged run is recorded with an infinite reference CE so it can never be selected
-        rec = {**base, "train_last": float("nan"), "ref_ce": float("inf"), "acc": {}, "failed": True}
+        rec = {**base, "train_last": float("nan"), "ref_ce": float("inf"), "acc": {}, "failed": True, "curve": None}
+    # replaces an earlier record of the same run made without a curve
+    keys = ("phase", "arm", "seed", "steps", "lr")
+    records = [r for r in load() if any(r[k] != rec[k] for k in keys)] + [rec]
     RESULTS.parent.mkdir(parents=True, exist_ok=True)
-    with RESULTS.open("a") as fh:
-        fh.write(json.dumps(rec) + "\n")
+    RESULTS.write_text("".join(json.dumps(r) + "\n" for r in records))
     return rec
 
 
@@ -84,7 +90,7 @@ def jobs(phase: str, records: list[dict]) -> list[tuple[str, str, int, int, floa
 def run_phase(phase: str, budget_s: float) -> None:
     start, longest = time.time(), 0.0
     for job in jobs(phase, load()):
-        done = {(r["phase"], r["arm"], r["seed"], r["steps"], r["lr"]) for r in load()}
+        done = {(r["phase"], r["arm"], r["seed"], r["steps"], r["lr"]) for r in load() if "curve" in r}
         if job in done:
             continue
         if time.time() - start + longest > budget_s:

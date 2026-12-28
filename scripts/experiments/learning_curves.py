@@ -151,6 +151,7 @@ def run(args) -> dict:
     opt = make_optimizer(pipe.model, tc.optimizer, args.lr, tc.weight_decay, tc.adam_betas)
     sched = make_scheduler(opt, args.steps, tc.warmup_frac)
     state_path, step, log, losses, elapsed = Path(args.work) / "state.pt", 0, [], [], 0.0
+    step_loss = []  # training loss of every step (`log` only keeps a mean per evaluation)
     if state_path.exists():
         state = torch.load(state_path, map_location="cpu", weights_only=False)
         pipe.model.load_state_dict(state["model"])
@@ -158,6 +159,7 @@ def run(args) -> dict:
         sched.load_state_dict(state["sched"])
         pipe.scaler.load_state_dict(state["scaler"])
         step, log, losses, elapsed = state["step"], state["log"], state["losses"], state["elapsed"]
+        step_loss = state["step_loss"]
     n = len(pipe.dataset)
     if step == 0 and not log:
         log.append(
@@ -182,6 +184,7 @@ def run(args) -> dict:
         pipe._optimizer_step(loss, opt, sched)
         step += 1
         losses.append(value)
+        step_loss.append(value)
         if bar is not None:
             bar.update(1)
             bar.set_postfix(loss=f"{value:.3f}")
@@ -195,7 +198,7 @@ def run(args) -> dict:
         if step % args.ckpt_every == 0 or step == args.steps:
             torch.save(
                 {"model": pipe.model.state_dict(), "opt": opt.state_dict(), "sched": sched.state_dict(),
-                 "scaler": pipe.scaler.state_dict(), "step": step, "log": log, "losses": losses,
+                 "scaler": pipe.scaler.state_dict(), "step": step, "log": log, "losses": losses, "step_loss": step_loss,
                  "elapsed": elapsed + time.time() - started},
                 state_path,
             )  # fmt: skip
@@ -204,7 +207,7 @@ def run(args) -> dict:
     if stopped:  # keep the progress of the steps since the last checkpoint
         torch.save(
             {"model": pipe.model.state_dict(), "opt": opt.state_dict(), "sched": sched.state_dict(),
-             "scaler": pipe.scaler.state_dict(), "step": step, "log": log, "losses": losses,
+             "scaler": pipe.scaler.state_dict(), "step": step, "log": log, "losses": losses, "step_loss": step_loss,
              "elapsed": elapsed + time.time() - started},
             state_path,
         )  # fmt: skip
@@ -219,6 +222,7 @@ def run(args) -> dict:
         "train_rows": len(train_rows),
         "device": rd.device_info(pipe),
         "log": log,
+        "step_loss": step_loss,
         "unigram_floor": unigram_floors(pipe),
     }
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)

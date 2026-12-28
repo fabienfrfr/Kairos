@@ -76,12 +76,29 @@ def finished(cmd: list[str], root: Path) -> bool:
     return "train" in cmd or json.loads(out.read_text()).get("complete", False)
 
 
+def drop_runs_without_steps(results: Path) -> None:
+    """Deletes finished runs that did not keep their loss at every step, so that they are run again."""
+    folders = ("overfit", "memorization_scaling", "memorization_isolation", "scale_grid", "learning_curves",
+               "lr_seeds", "stride_sweep/fixed")  # fmt: skip
+    for folder in folders:
+        for path in sorted((results / folder).rglob("*.json")):
+            run = json.loads(path.read_text())
+            is_run = isinstance(run, dict) and ("log" in run or "ce_after" in run)
+            if is_run and "step_loss" not in run:
+                print(f"rerun (no per-step loss): {path.relative_to(results)}")
+                path.unlink()
+
+
 def write_thresholds(folder: Path) -> None:
     """First step at which each per-step loss curve goes below each threshold (null: never)."""
     table = {}
-    for path in sorted((folder / "curves").glob("*.json")):
-        curve = json.loads(path.read_text())
-        table[path.stem] = {str(t): next((i for i, x in enumerate(curve, 1) if x < t), None) for t in THRESHOLDS}
+    curves = {p.stem: json.loads(p.read_text()) for p in sorted((folder / "curves").glob("*.json"))}
+    for path in sorted(folder.rglob("*.json")):
+        run = json.loads(path.read_text())
+        if isinstance(run, dict) and "step_loss" in run:
+            curves[path.relative_to(folder).with_suffix("").as_posix()] = run["step_loss"]
+    for name, curve in curves.items():
+        table[name] = {str(t): next((i for i, x in enumerate(curve, 1) if x < t), None) for t in THRESHOLDS}
     (folder / "threshold_steps.json").write_text(json.dumps(table, indent=1) + "\n")
 
 
@@ -93,7 +110,7 @@ def status(results: Path) -> str:
         path = results / f"{name}.json"
         lines.append(f"  {name:12} {len(json.loads(path.read_text())) if path.exists() else 0}/{total}")
     log = results / "training_algorithms.jsonl"
-    lines.append(f"  {'optimizers':12} {len(log.read_text().splitlines()) if log.exists() else 0}/62")
+    lines.append(f"  {'optimizers':12} {sum('"curve"' in x for x in log.read_text().splitlines()) if log.exists() else 0}/62")
     lines.append(f"  {'lr_seeds':12} {len(list((results / 'lr_seeds').glob('*.json')))}/6")
     return "\n".join(lines)
 
@@ -119,6 +136,7 @@ def main() -> None:
         return
     python = sys.executable if train.ready() else str(train.bootstrap())
     env = os.environ | {"PYTHONPATH": str(ROOT)}
+    drop_runs_without_steps(ROOT / RESULTS)
     for name in args.only or plan:
         for cmd in plan[name]:
             if finished(cmd, ROOT):

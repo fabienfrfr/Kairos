@@ -288,7 +288,7 @@ def run_train(args) -> dict:
         "heldout": plain_ce_by_modality(pipe, pipe.eval_loader),
     }
     losses = [r["loss"] for r in rows if "loss" in r]
-    summary.update(steps=len(losses), skipped_nonfinite=pipe.skipped_nonfinite_steps)
+    summary.update(steps=len(losses), skipped_nonfinite=pipe.skipped_nonfinite_steps, step_loss=losses)
     epochs = sorted({r["epoch"] for r in rows if "epoch" in r})
     # epochs 1, 2, 3 are the MAE, transition and diffusion stages (mean training loss; the loss definition changes by stage)
     summary["loss_by_epoch"] = {
