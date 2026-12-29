@@ -150,6 +150,8 @@ def main() -> None:
             print(f"[{name}] python {' '.join(cmd)}", flush=True)
             if subprocess.run([python, *cmd], cwd=ROOT, env=env, check=False).returncode != 0:
                 sys.exit(f"step '{name}' failed (see above); run the same command again to resume.")
+            if name == "lr_seeds":  # this script keeps about 100 MB of checkpoints per finished run
+                shutil.rmtree(cmd[cmd.index("--run-dir") + 1], ignore_errors=True)
         write_thresholds(ROOT / RESULTS)
     print(f"done: results in {ROOT / RESULTS}")
 

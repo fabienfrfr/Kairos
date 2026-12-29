@@ -151,6 +151,12 @@ def run(args) -> dict:
     opt = make_optimizer(pipe.model, tc.optimizer, args.lr, tc.weight_decay, tc.adam_betas)
     sched = make_scheduler(opt, args.steps, tc.warmup_frac)
     state_path, step, log, losses, elapsed = Path(args.work) / "state.pt", 0, [], [], 0.0
+    # the checkpoint is deleted once a run is complete (about 50 MB each): its result file then answers a new call
+    if not state_path.exists() and Path(args.out).exists():
+        done = json.loads(Path(args.out).read_text())
+        same = all(done["config"].get(k) == getattr(args, k, None) for k in ("steps", "lr", "seed", "batch_size"))
+        if done["complete"] and "step_loss" in done and same:
+            return done
     step_loss = []  # training loss of every step (`log` only keeps a mean per evaluation)
     # a checkpoint without per-step losses predates them: start over so that the curve is complete
     if state_path.exists() and "step_loss" in torch.load(state_path, map_location="cpu", weights_only=False):
@@ -228,6 +234,8 @@ def run(args) -> dict:
     }
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     Path(args.out).write_text(json.dumps(result, indent=1))
+    if result["complete"]:
+        state_path.unlink(missing_ok=True)
     return result
 
 
