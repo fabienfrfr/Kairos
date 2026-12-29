@@ -110,7 +110,7 @@ def run_one(modality: str, stride: int, seed: int, steps: int, budget_s: float |
         return json.loads(out.read_text())
     overrides = stride_overrides(stride) | (FIXES if RESULTS.name == "fixed" else {})
     base = apply_overrides(yaml.safe_load(BASE.read_text()), overrides)
-    work = Path("/tmp/opencode/stride_sweep") / f"{modality}_p{stride}_seed{seed}_n{steps}_{RESULTS.name}_routed"
+    work = ROOT / ".work" / "stride_sweep" / f"{modality}_p{stride}_seed{seed}_n{steps}_{RESULTS.name}_routed"
     args = argparse.Namespace(
         command="run", source=None, spec=None, config=str(work / "config.yaml"), rows=COPIES, steps=steps,
         batch_size=4, lr=0.001, seed=seed, eval_every=20, eval_batches=8, ckpt_every=50, progress=False,
