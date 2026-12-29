@@ -62,7 +62,7 @@ def run_one(phase: str, arm: str, seed: int, steps: int, lr: float) -> dict:
     cmd += ["--mask-p-max", "1.0", "--mask-reweight", "--seed", str(seed), "--lr", str(lr), "--log-every", "0"]
     curve = CURVES / f"opt_{phase}_{arm}_seed{seed}_lr{lr:g}.json"  # loss at every step
     curve.parent.mkdir(parents=True, exist_ok=True)
-    cmd += ["--save-curve", str(curve)]
+    cmd += ["--save-curve", str(curve), "--checkpoint", str(ROOT / ".work" / "ckpt" / f"{curve.stem}.pt")]
     env = {**os.environ, "HF_HUB_OFFLINE": os.environ.get("HF_HUB_OFFLINE", "1")}
     base = {"phase": phase, "arm": arm, "seed": seed, "steps": steps, "lr": lr}
     try:

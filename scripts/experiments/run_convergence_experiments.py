@@ -89,7 +89,10 @@ def load(experiment: str, lr: float | None = None) -> list[dict]:
 
 def run_one(experiment: str, arm: str, seed: int, lr: float | None = None) -> dict:
     cmd = command(experiment, arm, seed, lr)
-    curve_path = OUT / "curves" / f"{arm}_{seed}{'' if lr is None else f'_lr{lr:g}'}.json"
+    prefix = "curriculum_" if experiment == "curriculum" else ""  # curriculum reuses a flow arm name
+    name = f"{prefix}{arm}_{seed}{'' if lr is None else f'_lr{lr:g}'}"
+    curve_path = OUT / "curves" / f"{name}.json"
+    cmd += ["--checkpoint", str(ROOT / ".work" / "ckpt" / f"{experiment}_{name}.pt")]
     if EXPERIMENTS[experiment]["curve"]:
         curve_path.parent.mkdir(parents=True, exist_ok=True)
         cmd += ["--save-curve", str(curve_path)]

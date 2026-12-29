@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -110,7 +111,9 @@ def status(results: Path) -> str:
         path = results / f"{name}.json"
         lines.append(f"  {name:12} {len(json.loads(path.read_text())) if path.exists() else 0}/{total}")
     log = results / "training_algorithms.jsonl"
-    lines.append(f"  {'optimizers':12} {sum('"curve"' in x for x in log.read_text().splitlines()) if log.exists() else 0}/62")
+    lines.append(
+        f"  {'optimizers':12} {sum('"curve"' in x for x in log.read_text().splitlines()) if log.exists() else 0}/62"
+    )
     lines.append(f"  {'lr_seeds':12} {len(list((results / 'lr_seeds').glob('*.json')))}/6")
     return "\n".join(lines)
 
@@ -142,6 +145,8 @@ def main() -> None:
             if finished(cmd, ROOT):
                 continue
             (ROOT / RESULTS / "lr_seeds").mkdir(parents=True, exist_ok=True)
+            if name == "lr_seeds":  # 33 steps: restart, a resumed call would only keep the last steps' losses
+                shutil.rmtree(cmd[cmd.index("--run-dir") + 1], ignore_errors=True)
             print(f"[{name}] python {' '.join(cmd)}", flush=True)
             if subprocess.run([python, *cmd], cwd=ROOT, env=env, check=False).returncode != 0:
                 sys.exit(f"step '{name}' failed (see above); run the same command again to resume.")

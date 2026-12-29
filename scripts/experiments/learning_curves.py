@@ -152,7 +152,8 @@ def run(args) -> dict:
     sched = make_scheduler(opt, args.steps, tc.warmup_frac)
     state_path, step, log, losses, elapsed = Path(args.work) / "state.pt", 0, [], [], 0.0
     step_loss = []  # training loss of every step (`log` only keeps a mean per evaluation)
-    if state_path.exists():
+    # a checkpoint without per-step losses predates them: start over so that the curve is complete
+    if state_path.exists() and "step_loss" in torch.load(state_path, map_location="cpu", weights_only=False):
         state = torch.load(state_path, map_location="cpu", weights_only=False)
         pipe.model.load_state_dict(state["model"])
         opt.load_state_dict(state["opt"])
@@ -366,7 +367,10 @@ def main() -> None:
     )
     parser.add_argument("--stop-after", type=int, default=None, help="stop cleanly after this step (used by tests)")
     parser.add_argument("--work", default="/tmp/learning_curves", help="checkpoint and row cache folder")
-    parser.add_argument("--out", default=str(ROOT / "docs" / "experiments" / "results" / "learning_curves" / "learning_curves_real.json"))
+    parser.add_argument(
+        "--out",
+        default=str(ROOT / "docs" / "experiments" / "results" / "learning_curves" / "learning_curves_real.json"),
+    )
     parser.add_argument("--data", default=None, help="plot: results JSON")
     parser.add_argument(
         "--replicate", default=None, help="plot: results JSON of a second run, drawn dashed on the training panel"

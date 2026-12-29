@@ -1037,6 +1037,8 @@ class KairosMultimodalPipeline:
         log_every: int = 0,
         freeze_callback=None,
         heldout: int = 0,
+        checkpoint: str | Path | None = None,
+        checkpoint_every: int = 50,
     ) -> list[dict]:
         """Trains on a tiny subset to check memorization, walking the active curriculum stages."""
         self._require_built()
@@ -1103,15 +1105,36 @@ class KairosMultimodalPipeline:
         logs: list[dict] = []
         try:
             self.model.train()
+            # resume: the loader is rebuilt from the RNG state of its epoch, then fast-forwarded
+            checkpoint = Path(checkpoint) if checkpoint else None
+            state = (
+                torch.load(checkpoint, map_location="cpu", weights_only=False)
+                if checkpoint and checkpoint.exists()
+                else None
+            )
+            if state:
+                self.model.load_state_dict(state["model"])
+                opt.load_state_dict(state["optimizer"])
+                sch.load_state_dict(state["scheduler"])
+                logs = state["logs"]
+                self.global_step += len(logs)
+                torch.set_rng_state(state["epoch_rng"])
+            epoch_rng, used = torch.get_rng_state(), 0
             it = iter(loader)
-            for step in range(steps):
+            if state:
+                for used in range(1, state["used"] + 1):
+                    next(it)
+                torch.set_rng_state(state["rng"])
+            for step in range(len(logs), steps):
                 if freeze_callback is not None:
                     freeze_callback(step)
                 try:
                     batch = next(it)
                 except StopIteration:
+                    epoch_rng, used = torch.get_rng_state(), 0
                     it = iter(loader)
                     batch = next(it)
+                used += 1
                 batch = {k: v.to(self.device, non_blocking=True) for k, v in batch.items()}
 
                 opt.zero_grad()
@@ -1134,7 +1157,24 @@ class KairosMultimodalPipeline:
                     print(f"  step {step + 1}/{steps}  loss={loss_val:.4f}")
                 if progress_callback is not None:
                     progress_callback(self.global_step, steps, loss_val)
+                if checkpoint and (step + 1) % checkpoint_every == 0 and step + 1 < steps:
+                    checkpoint.parent.mkdir(parents=True, exist_ok=True)
+                    torch.save(
+                        {
+                            "model": self.model.state_dict(),
+                            "optimizer": opt.state_dict(),
+                            "scheduler": sch.state_dict(),
+                            "logs": logs,
+                            "epoch_rng": epoch_rng,
+                            "used": used,
+                            "rng": torch.get_rng_state(),
+                        },
+                        checkpoint.with_suffix(".tmp"),
+                    )
+                    checkpoint.with_suffix(".tmp").replace(checkpoint)
 
+            if checkpoint:
+                checkpoint.unlink(missing_ok=True)
             self.overfit_reference_loss = self._reference_loss(loader)
             self.overfit_sampling_accuracy = self._sampling_accuracy(loader)
             self.overfit_heldout_loss = None
@@ -1297,7 +1337,11 @@ class KairosMultimodalPipeline:
         def _skip_nonfinite(loss_val, batch, cache_params, diag, cache_is_bad):
             nonlocal prev_cache
             entry = self.stability.record(
-                self.global_step + 1, loss_val, batch, cache_params, diag,
+                self.global_step + 1,
+                loss_val,
+                batch,
+                cache_params,
+                diag,
                 cache_nonfinite=use_memory_gate and cache_is_bad,
             )
             # never carry a poisoned recurrent state into the next batch
@@ -1306,9 +1350,7 @@ class KairosMultimodalPipeline:
             if progress_callback is not None:
                 progress_callback(self.global_step, total_steps, loss_val)
             if self.stability.consecutive >= tc.max_consecutive_nan:
-                raise RuntimeError(
-                    self.stability.stuck(self.global_step + 1, source=self.locate_nan_source())
-                )
+                raise RuntimeError(self.stability.stuck(self.global_step + 1, source=self.locate_nan_source()))
 
         if self.is_main_process:
             self.metrics = MetricsLog(self.ckpt_dir.parent / "metrics.jsonl")

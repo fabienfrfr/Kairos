@@ -93,6 +93,7 @@ def overfit_with_progress(
     freeze_callback=None,
     heldout: int = 0,
     lr: float = 1e-3,
+    checkpoint: str | None = None,
 ) -> list[dict] | None:
     """Runs pipe.overfit_test() with a marimo bar when available, else a plain call."""
     global _overfit_call_count
@@ -111,6 +112,7 @@ def overfit_with_progress(
                 mask_reweight=mask_reweight,
                 seed=seed,
                 heldout=heldout,
+                checkpoint=checkpoint,
                 lr=lr,
                 freeze_callback=freeze_callback,
                 progress_callback=lambda step, total, loss_val: bar.update(
@@ -127,6 +129,7 @@ def overfit_with_progress(
             mask_reweight=mask_reweight,
             seed=seed,
             heldout=heldout,
+            checkpoint=checkpoint,
             lr=lr,
             freeze_callback=freeze_callback,
             progress_callback=cb,

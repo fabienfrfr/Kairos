@@ -55,6 +55,7 @@ def main() -> None:
         curve.parent.mkdir(parents=True, exist_ok=True)
         cmd = [sys.executable, "-m", "kairos.cli", "overfit", str(path), "--steps", str(steps), "--seed", "0"]
         cmd += ["--log-every", "0", "--save-curve", str(curve)]
+        cmd += ["--checkpoint", str(ROOT / ".work" / "ckpt" / f"{arm}.pt")]
         run = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, check=True)
         record = {"experiment": "tab_sweeps", "arm": arm, "seed": 0, "steps": steps}
         record.update(parse_output(run.stdout + run.stderr))

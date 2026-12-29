@@ -198,6 +198,9 @@ def overfit(
     heldout: Annotated[int, typer.Option(help="Extra unseen examples for a held-out reference CE (0 disables).")] = 0,
     lr: Annotated[float, typer.Option(help="Peak learning rate of the overfit optimizer.")] = 1e-3,
     save_curve: Annotated[Path | None, typer.Option(help="Write the per-step training loss as JSON.")] = None,
+    checkpoint: Annotated[
+        Path | None, typer.Option(help="Save the run there every 50 steps and resume from it if it exists.")
+    ] = None,
     set_: OverrideOpt = None,
 ) -> None:
     """Runs pipe.overfit_test() to sanity-check that the model can memorize a tiny subset."""
@@ -216,6 +219,7 @@ def overfit(
         seed=seed,
         heldout=heldout,
         lr=lr,
+        checkpoint=checkpoint,
     )
     if save_curve is not None and logs:
         save_curve.write_text(json.dumps([row["loss"] for row in logs]))
