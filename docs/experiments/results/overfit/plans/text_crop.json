@@ -1,0 +1,26 @@
+{
+ "plan": {
+  "rows": 1,
+  "seeds": 2,
+  "steps": 300,
+  "rungs": 1,
+  "max_candidates": 64
+ },
+ "stage": {
+  "name": "text_crop",
+  "mode": "overfit",
+  "steps": 300,
+  "modalities": [
+   "text"
+  ],
+  "crop_tokens": 300,
+  "max_ce": 0.5,
+  "max_ratio": 0.1,
+  "stop_on_fail": false,
+  "space": {
+   "train.noise_kind": [
+    "mask"
+   ]
+  }
+ }
+}
