@@ -12,6 +12,11 @@
   "scale",
   "scale_equal",
   "text_crop",
+  "lr_probe",
+  "multimodal",
+  "scale",
+  "scale_equal",
+  "text_crop",
   "lr_probe"
  ],
  "stages": {

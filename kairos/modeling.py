@@ -70,8 +70,9 @@ class KairosConfig(PretrainedConfig):
         # ratio-based, scales with d_model; None -> 1 (depthwise, current default)
         self.codec_conv_channels_per_group = kwargs.get("codec_conv_channels_per_group", None)
         self.predict_octet_family = kwargs.get("predict_octet_family", True)
-        # Opt-in fixes found on the single-scale memorization probe; the defaults keep older checkpoints unchanged.
-        self.codec_mixer_residual = kwargs.get("codec_mixer_residual", False)  # conv-mode mixers add to their input
+        # Fixes found on the single-scale memorization probe; codec_mixer_residual is default-on now,
+        # and older checkpoints pin their own value in config.json, so defaults never retro-change them.
+        self.codec_mixer_residual = kwargs.get("codec_mixer_residual", True)  # conv-mode mixers add to their input
         self.absolute_positions = kwargs.get("absolute_positions", False)  # unit-RMS embeddings + learned positions
         self.num_octet_families = kwargs.get("num_octet_families", 18)  # match KairosTokenizer
 

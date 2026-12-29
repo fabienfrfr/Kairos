@@ -64,6 +64,8 @@ def steps(work: Path) -> dict[str, list[list[str]]]:
         "scale_grid": [[grid, c, "--work", str(work / "scale_grid"), *limit] for c in ("run", "table", "plot")],
         "curves": curves,
         "stride": [[f"{S}/run_stride_sweep.py", "--fixes"]],
+        # PNG copies of the paper figures; needs poppler's pdftoppm
+        "figures": [[f"{S}/render_paper_figs.py"]] if shutil.which("pdftoppm") else [],
     }
 
 
@@ -75,6 +77,24 @@ def finished(cmd: list[str], root: Path) -> bool:
     if not out.exists():
         return False
     return "train" in cmd or json.loads(out.read_text()).get("complete", False)
+
+
+def environment() -> str:
+    """The python to run the experiments with: train.py's environment, plus the project's `notebook` extra
+    (pyproject.toml), which holds the plotting packages."""
+    python = sys.executable if train.ready() else str(train.bootstrap())
+    probe = [python, "-c", "import matplotlib, tqdm"]
+    if subprocess.run(probe, capture_output=True, check=False).returncode != 0:
+        local = ROOT / ".venv-uv" / ("Scripts/uv.exe" if os.name == "nt" else "bin/uv")
+        uv = shutil.which("uv") or (str(local) if local.exists() else None)
+        # --torch-backend=auto, as in train.py: keeps the torch build that matches this machine
+        install = (
+            [uv, "pip", "install", "--python", python, "--torch-backend=auto"]
+            if uv
+            else [python, "-m", "pip", "install"]
+        )
+        train.sh([*install, "-e", ".[notebook]"], "installing the project's notebook extra")
+    return python
 
 
 def drop_runs_without_steps(results: Path) -> None:
@@ -137,7 +157,7 @@ def main() -> None:
     if args.thresholds:
         write_thresholds(ROOT / RESULTS)
         return
-    python = sys.executable if train.ready() else str(train.bootstrap())
+    python = environment()
     env = os.environ | {"PYTHONPATH": str(ROOT)}
     drop_runs_without_steps(ROOT / RESULTS)
     for name in args.only or plan:
