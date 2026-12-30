@@ -40,3 +40,11 @@ def test_fix_options_survive_a_config_and_state_dict_reload():
     ids = torch.randint(0, 64, (1, 18))
     with torch.no_grad():
         torch.testing.assert_close(again(input_ids=ids).logits, model(input_ids=ids).logits)
+
+
+def test_ablation_settings_split_the_fixes():
+    rescaled = build(embedding_unit_rms=True)
+    assert rescaled.positions is None and rescaled.config.embedding_unit_rms
+    assert build(absolute_positions=True).config.embedding_unit_rms
+    plain = build(tie_word_embeddings=False, untied_head_wide_init=False).lm_head.token_head
+    assert plain.bias is None and plain.weight.std() < 0.03

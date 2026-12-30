@@ -70,10 +70,13 @@ class KairosConfig(PretrainedConfig):
         # ratio-based, scales with d_model; None -> 1 (depthwise, current default)
         self.codec_conv_channels_per_group = kwargs.get("codec_conv_channels_per_group", None)
         self.predict_octet_family = kwargs.get("predict_octet_family", True)
-        # Fixes found on the single-scale memorization probe; codec_mixer_residual is default-on now,
-        # and older checkpoints pin their own value in config.json, so defaults never retro-change them.
-        self.codec_mixer_residual = kwargs.get("codec_mixer_residual", True)  # conv-mode mixers add to their input
+        # Opt-in fixes found on the single-scale memorization probe; the defaults keep older checkpoints unchanged.
+        self.codec_mixer_residual = kwargs.get("codec_mixer_residual", False)  # conv-mode mixers add to their input
         self.absolute_positions = kwargs.get("absolute_positions", False)  # unit-RMS embeddings + learned positions
+        # The two settings below only split the fixes apart for the ablation; their defaults change nothing.
+        rescale = kwargs.get("embedding_unit_rms")  # None: rescale exactly when positions are added
+        self.embedding_unit_rms = self.absolute_positions if rescale is None else rescale
+        self.untied_head_wide_init = kwargs.get("untied_head_wide_init", True)  # bias and wider init when untied
         self.num_octet_families = kwargs.get("num_octet_families", 18)  # match KairosTokenizer
 
         # id 0 (text) stays finest; higher ids default to coarser scales, never scale 0 alone
@@ -413,7 +416,7 @@ class KairosBackbone(nn.Module):
 
 
 class KairosPositions(nn.Module):
-    """Learned absolute position table, added to embeddings rescaled to unit RMS."""
+    """Learned absolute position table, added to the embeddings."""
 
     def __init__(self, max_positions: int, d_model: int):
         super().__init__()
@@ -423,8 +426,7 @@ class KairosPositions(nn.Module):
         end = offset + h.shape[1]
         if end > self.weight.shape[0]:
             raise ValueError(f"sequence reaches position {end}, above max_position_embeddings={self.weight.shape[0]}")
-        rms = h.pow(2).mean(-1, keepdim=True).add(1e-12).sqrt()
-        return h / rms + self.weight[offset:end].to(h.dtype)
+        return h + self.weight[offset:end].to(h.dtype)
 
 
 class KairosEmbedding(nn.Module):
@@ -449,14 +451,16 @@ class KairosEmbedding(nn.Module):
 class OutputHead(nn.Module):
     """Predicts the token stream; optionally an auxiliary octet-family id too (see below)."""
 
-    def __init__(self, embedding: KairosEmbedding, num_octet_families: int = 0, tie: bool = True):
+    def __init__(
+        self, embedding: KairosEmbedding, num_octet_families: int = 0, tie: bool = True, wide_init: bool = True
+    ):
         super().__init__()
         d_model = embedding.token_embed.embedding_dim
         self.vocab_size = embedding.token_embed.num_embeddings
-        self.token_head = nn.Linear(d_model, self.vocab_size, bias=not tie)
+        self.token_head = nn.Linear(d_model, self.vocab_size, bias=not tie and wide_init)
         if tie:
             self.token_head.weight = embedding.token_embed.weight
-        else:
+        elif wide_init:
             self.token_head.own_weight = True  # read by `_init_weights`
         self.octet_head = nn.Linear(d_model, num_octet_families) if num_octet_families > 0 else None
 
@@ -706,7 +710,10 @@ class KairosDiffusionFM(PreTrainedModel, KairosDiffusionGenerationMixin):
         self.rotary = KairosRotaryEmbedding(config, config.head_dim)
         self.norm = KairosNorm(config.hidden_size, eps=config.rms_norm_eps)
         self.lm_head = OutputHead(
-            self.embedding, num_octet_families=n_octet, tie=getattr(config, "tie_word_embeddings", True)
+            self.embedding,
+            num_octet_families=n_octet,
+            tie=getattr(config, "tie_word_embeddings", True),
+            wide_init=getattr(config, "untied_head_wide_init", True),
         )
         self.positions = (
             KairosPositions(config.max_position_embeddings, config.hidden_size)
@@ -750,6 +757,8 @@ class KairosDiffusionFM(PreTrainedModel, KairosDiffusionGenerationMixin):
         if modality_ids is None:
             modality_ids = torch.full_like(x, self.config.text_modality_id)
         h = self.embedding(token_ids=x, family_ids=family_ids)
+        if getattr(self.config, "embedding_unit_rms", False):
+            h = h / h.pow(2).mean(-1, keepdim=True).add(1e-12).sqrt()
         if self.positions is not None:
             # tokens already streamed: cached patches of a scale times its patch size
             seen = [

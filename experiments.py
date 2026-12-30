@@ -54,6 +54,7 @@ def steps(work: Path) -> dict[str, list[list[str]]]:
         **{name: [[CONVERGENCE, name]] for name in ("tables", "flow", "heldout", "curriculum")},
         "report": [[CONVERGENCE, "report"]],
         "sweeps": [[f"{S}/run_tab_sweeps.py"]],
+        "ablation": [[f"{S}/run_fix_ablation.py"]],
         "optimizers": [[f"{S}/run_training_algorithms.py", c] for c in ("sweep", "final", "report")],
         "overfit": [[f"{S}/overfit_suite.py"], [f"{S}/overfit_report.py"], [f"{S}/make_heatmaps.py"]],
         "memscale": [
@@ -126,7 +127,7 @@ def write_thresholds(folder: Path) -> None:
 def status(results: Path) -> str:
     """Finished runs counted in the results folder."""
     lines = [f"finished runs in {results}:"]
-    totals = {"tables": 26, "flow": 12, "heldout": 12, "curriculum": 4, "tab_sweeps": 20}
+    totals = {"tables": 26, "flow": 12, "heldout": 12, "curriculum": 4, "tab_sweeps": 20, "fix_ablation": 56}
     for name, total in totals.items():
         path = results / f"{name}.json"
         lines.append(f"  {name:12} {len(json.loads(path.read_text())) if path.exists() else 0}/{total}")
