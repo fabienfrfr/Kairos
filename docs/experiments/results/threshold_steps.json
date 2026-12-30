@@ -1,4 +1,396 @@
 {
+ "ablation_memorize_all_fixes_0": {
+  "1.0": 59,
+  "0.5": 72,
+  "0.1": 109,
+  "0.05": 132,
+  "0.01": 324
+ },
+ "ablation_memorize_all_fixes_1": {
+  "1.0": 62,
+  "0.5": 72,
+  "0.1": 110,
+  "0.05": 127,
+  "0.01": 322
+ },
+ "ablation_memorize_all_fixes_2": {
+  "1.0": 61,
+  "0.5": 74,
+  "0.1": 105,
+  "0.05": 129,
+  "0.01": 315
+ },
+ "ablation_memorize_all_fixes_3": {
+  "1.0": 55,
+  "0.5": 75,
+  "0.1": 109,
+  "0.05": 132,
+  "0.01": 309
+ },
+ "ablation_memorize_no_positions_0": {
+  "1.0": 126,
+  "0.5": 150,
+  "0.1": 205,
+  "0.05": 246,
+  "0.01": null
+ },
+ "ablation_memorize_no_positions_1": {
+  "1.0": 136,
+  "0.5": 175,
+  "0.1": 221,
+  "0.05": 260,
+  "0.01": null
+ },
+ "ablation_memorize_no_positions_2": {
+  "1.0": 132,
+  "0.5": 175,
+  "0.1": 231,
+  "0.05": 258,
+  "0.01": null
+ },
+ "ablation_memorize_no_positions_3": {
+  "1.0": 170,
+  "0.5": 201,
+  "0.1": 250,
+  "0.05": 283,
+  "0.01": null
+ },
+ "ablation_memorize_no_residual_0": {
+  "1.0": 88,
+  "0.5": 116,
+  "0.1": 170,
+  "0.05": 205,
+  "0.01": null
+ },
+ "ablation_memorize_no_residual_1": {
+  "1.0": 103,
+  "0.5": 136,
+  "0.1": 193,
+  "0.05": 226,
+  "0.01": null
+ },
+ "ablation_memorize_no_residual_2": {
+  "1.0": 86,
+  "0.5": 116,
+  "0.1": 166,
+  "0.05": 205,
+  "0.01": null
+ },
+ "ablation_memorize_no_residual_3": {
+  "1.0": 91,
+  "0.5": 133,
+  "0.1": 194,
+  "0.05": 223,
+  "0.01": null
+ },
+ "ablation_memorize_rescale_only_0": {
+  "1.0": 59,
+  "0.5": 75,
+  "0.1": 107,
+  "0.05": 127,
+  "0.01": 306
+ },
+ "ablation_memorize_rescale_only_1": {
+  "1.0": 62,
+  "0.5": 76,
+  "0.1": 111,
+  "0.05": 132,
+  "0.01": 301
+ },
+ "ablation_memorize_rescale_only_2": {
+  "1.0": 61,
+  "0.5": 74,
+  "0.1": 110,
+  "0.05": 129,
+  "0.01": 296
+ },
+ "ablation_memorize_rescale_only_3": {
+  "1.0": 58,
+  "0.5": 75,
+  "0.1": 111,
+  "0.05": 133,
+  "0.01": 283
+ },
+ "ablation_memorize_tied_head_0": {
+  "1.0": 99,
+  "0.5": 124,
+  "0.1": 179,
+  "0.05": 236,
+  "0.01": null
+ },
+ "ablation_memorize_tied_head_1": {
+  "1.0": 103,
+  "0.5": 127,
+  "0.1": 182,
+  "0.05": 231,
+  "0.01": null
+ },
+ "ablation_memorize_tied_head_2": {
+  "1.0": 98,
+  "0.5": 124,
+  "0.1": 179,
+  "0.05": 239,
+  "0.01": null
+ },
+ "ablation_memorize_tied_head_3": {
+  "1.0": 104,
+  "0.5": 125,
+  "0.1": 182,
+  "0.05": 243,
+  "0.01": null
+ },
+ "ablation_memorize_untied_plain_head_0": {
+  "1.0": 96,
+  "0.5": 116,
+  "0.1": 170,
+  "0.05": 224,
+  "0.01": null
+ },
+ "ablation_memorize_untied_plain_head_1": {
+  "1.0": 102,
+  "0.5": 124,
+  "0.1": 180,
+  "0.05": 231,
+  "0.01": null
+ },
+ "ablation_memorize_untied_plain_head_2": {
+  "1.0": 96,
+  "0.5": 118,
+  "0.1": 175,
+  "0.05": 222,
+  "0.01": null
+ },
+ "ablation_memorize_untied_plain_head_3": {
+  "1.0": 98,
+  "0.5": 120,
+  "0.1": 173,
+  "0.05": 229,
+  "0.01": null
+ },
+ "ablation_memorize_v2_model_0": {
+  "1.0": 187,
+  "0.5": 272,
+  "0.1": null,
+  "0.05": null,
+  "0.01": null
+ },
+ "ablation_memorize_v2_model_1": {
+  "1.0": 221,
+  "0.5": 301,
+  "0.1": null,
+  "0.05": null,
+  "0.01": null
+ },
+ "ablation_memorize_v2_model_2": {
+  "1.0": 222,
+  "0.5": 312,
+  "0.1": null,
+  "0.05": null,
+  "0.01": null
+ },
+ "ablation_memorize_v2_model_3": {
+  "1.0": 218,
+  "0.5": 283,
+  "0.1": 512,
+  "0.05": null,
+  "0.01": null
+ },
+ "ablation_unseen_all_fixes_0": {
+  "1.0": null,
+  "0.5": null,
+  "0.1": null,
+  "0.05": null,
+  "0.01": null
+ },
+ "ablation_unseen_all_fixes_1": {
+  "1.0": null,
+  "0.5": null,
+  "0.1": null,
+  "0.05": null,
+  "0.01": null
+ },
+ "ablation_unseen_all_fixes_2": {
+  "1.0": null,
+  "0.5": null,
+  "0.1": null,
+  "0.05": null,
+  "0.01": null
+ },
+ "ablation_unseen_all_fixes_3": {
+  "1.0": null,
+  "0.5": null,
+  "0.1": null,
+  "0.05": null,
+  "0.01": null
+ },
+ "ablation_unseen_no_positions_0": {
+  "1.0": null,
+  "0.5": null,
+  "0.1": null,
+  "0.05": null,
+  "0.01": null
+ },
+ "ablation_unseen_no_positions_1": {
+  "1.0": null,
+  "0.5": null,
+  "0.1": null,
+  "0.05": null,
+  "0.01": null
+ },
+ "ablation_unseen_no_positions_2": {
+  "1.0": null,
+  "0.5": null,
+  "0.1": null,
+  "0.05": null,
+  "0.01": null
+ },
+ "ablation_unseen_no_positions_3": {
+  "1.0": null,
+  "0.5": null,
+  "0.1": null,
+  "0.05": null,
+  "0.01": null
+ },
+ "ablation_unseen_no_residual_0": {
+  "1.0": null,
+  "0.5": null,
+  "0.1": null,
+  "0.05": null,
+  "0.01": null
+ },
+ "ablation_unseen_no_residual_1": {
+  "1.0": null,
+  "0.5": null,
+  "0.1": null,
+  "0.05": null,
+  "0.01": null
+ },
+ "ablation_unseen_no_residual_2": {
+  "1.0": null,
+  "0.5": null,
+  "0.1": null,
+  "0.05": null,
+  "0.01": null
+ },
+ "ablation_unseen_no_residual_3": {
+  "1.0": null,
+  "0.5": null,
+  "0.1": null,
+  "0.05": null,
+  "0.01": null
+ },
+ "ablation_unseen_rescale_only_0": {
+  "1.0": null,
+  "0.5": null,
+  "0.1": null,
+  "0.05": null,
+  "0.01": null
+ },
+ "ablation_unseen_rescale_only_1": {
+  "1.0": null,
+  "0.5": null,
+  "0.1": null,
+  "0.05": null,
+  "0.01": null
+ },
+ "ablation_unseen_rescale_only_2": {
+  "1.0": null,
+  "0.5": null,
+  "0.1": null,
+  "0.05": null,
+  "0.01": null
+ },
+ "ablation_unseen_rescale_only_3": {
+  "1.0": null,
+  "0.5": null,
+  "0.1": null,
+  "0.05": null,
+  "0.01": null
+ },
+ "ablation_unseen_tied_head_0": {
+  "1.0": null,
+  "0.5": null,
+  "0.1": null,
+  "0.05": null,
+  "0.01": null
+ },
+ "ablation_unseen_tied_head_1": {
+  "1.0": null,
+  "0.5": null,
+  "0.1": null,
+  "0.05": null,
+  "0.01": null
+ },
+ "ablation_unseen_tied_head_2": {
+  "1.0": null,
+  "0.5": null,
+  "0.1": null,
+  "0.05": null,
+  "0.01": null
+ },
+ "ablation_unseen_tied_head_3": {
+  "1.0": null,
+  "0.5": null,
+  "0.1": null,
+  "0.05": null,
+  "0.01": null
+ },
+ "ablation_unseen_untied_plain_head_0": {
+  "1.0": null,
+  "0.5": null,
+  "0.1": null,
+  "0.05": null,
+  "0.01": null
+ },
+ "ablation_unseen_untied_plain_head_1": {
+  "1.0": null,
+  "0.5": null,
+  "0.1": null,
+  "0.05": null,
+  "0.01": null
+ },
+ "ablation_unseen_untied_plain_head_2": {
+  "1.0": null,
+  "0.5": null,
+  "0.1": null,
+  "0.05": null,
+  "0.01": null
+ },
+ "ablation_unseen_untied_plain_head_3": {
+  "1.0": null,
+  "0.5": null,
+  "0.1": null,
+  "0.05": null,
+  "0.01": null
+ },
+ "ablation_unseen_v2_model_0": {
+  "1.0": null,
+  "0.5": null,
+  "0.1": null,
+  "0.05": null,
+  "0.01": null
+ },
+ "ablation_unseen_v2_model_1": {
+  "1.0": null,
+  "0.5": null,
+  "0.1": null,
+  "0.05": null,
+  "0.01": null
+ },
+ "ablation_unseen_v2_model_2": {
+  "1.0": null,
+  "0.5": null,
+  "0.1": null,
+  "0.05": null,
+  "0.01": null
+ },
+ "ablation_unseen_v2_model_3": {
+  "1.0": null,
+  "0.5": null,
+  "0.1": null,
+  "0.05": null,
+  "0.01": null
+ },
  "attn_vanilla_0": {
   "1.0": 63,
   "0.5": 79,
