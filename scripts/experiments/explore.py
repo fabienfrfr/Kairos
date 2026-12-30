@@ -278,7 +278,7 @@ class Explorer:
                 f"(new {statistics.fmean(new):+.3f} vs current {statistics.fmean(old):+.3f}, std {spread:.3f})")  # fmt: skip
             out[target] = {"winner": winner, "current": current, "gain_new": new, "gain_current": old, "adopt": adopt}
         self.state["stages"][name] = out
-        self.state["done"].append(name)
+        self.state["done"] = list(dict.fromkeys([*self.state["done"], name]))
         self.state_path.write_text(json.dumps(self.state, indent=1))
         return out
 
@@ -328,7 +328,7 @@ class Explorer:
                     if not ok:
                         failed.append(f"{m} {key}")
         self.state["stages"][name] = out
-        self.state["done"].append(name)
+        self.state["done"] = list(dict.fromkeys([*self.state["done"], name]))
         self.state_path.write_text(json.dumps(self.state, indent=1))
         if failed and stage.get("stop_on_fail", True):
             log(f"{len(failed)} variant(s) cannot memorise one example; check them, then rerun to continue anyway")

@@ -163,6 +163,7 @@ def main() -> None:
     for name in args.only or plan:
         for cmd in plan[name]:
             if finished(cmd, ROOT):
+                print(f"[{name}] already done: {cmd[cmd.index('--out') + 1]}", flush=True)
                 continue
             (ROOT / RESULTS / "lr_seeds").mkdir(parents=True, exist_ok=True)
             if name == "lr_seeds":  # 33 steps: restart, a resumed call would only keep the last steps' losses

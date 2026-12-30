@@ -951,6 +951,27 @@
   "0.05": 132,
   "0.01": null
  },
+ "learning_curves/learning_curves_real_seed0": {
+  "1.0": null,
+  "0.5": null,
+  "0.1": null,
+  "0.05": null,
+  "0.01": null
+ },
+ "learning_curves/learning_curves_real_seed1": {
+  "1.0": null,
+  "0.5": null,
+  "0.1": null,
+  "0.05": null,
+  "0.01": null
+ },
+ "learning_curves/learning_curves_real_seed2": {
+  "1.0": null,
+  "0.5": null,
+  "0.1": null,
+  "0.05": null,
+  "0.01": null
+ },
  "lr_seeds/lr0.001_seed0": {
   "1.0": null,
   "0.5": null,
