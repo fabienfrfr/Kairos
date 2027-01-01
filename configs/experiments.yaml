@@ -1,0 +1,196 @@
+# Every text experiment as a grid. A run's configuration is, in this order:
+#   template (configs/ablations/<name>.yaml: small model + text data)
+#   + the `inherit` keys, read from `base` (the pilot/full training config: change them there)
+#   + experiment `set` + variant `set` + one point of `grid` (dotted keys)
+# `run` holds the protocol: steps, n_examples, heldout, curriculum (true: the YAML curriculum, not a fixed p_max).
+base: pretrain_real.yaml
+inherit:
+  [train.lr, train.mask_p_max, train.mask_reweight, train.mask_eps,
+   model.codec_mixer_residual, model.absolute_positions, model.tie_word_embeddings]
+# `engine: dataset` experiments train on real rows with the model and data of `base`; `rows` says which ones.
+defaults: {template: baseline, seeds: [0, 1, 2, 3], run: {steps: 600, n_examples: 16, heldout: 0}}
+
+_codecs: &codecs
+  baseline: {template: baseline}
+  attn_vanilla: {template: attn_vanilla}
+  codec_conv_cpg8: {template: codec_conv_cpg8}
+  codec_conv_dense: {template: codec_conv_dense}
+  codec_patch: {template: codec_patch}
+  liz2_separate_qkv: {template: liz2_separate_qkv}
+_changes: &changes
+  all_on: {set: {model.codec_mixer_residual: true, model.absolute_positions: true, model.tie_word_embeddings: false}}
+  v2_model: {set: {model.codec_mixer_residual: false, model.absolute_positions: false, model.tie_word_embeddings: true}}
+  no_residual: {set: {model.codec_mixer_residual: false, model.tie_word_embeddings: false}}
+  no_positions: {set: {model.absolute_positions: false, model.tie_word_embeddings: false}}
+  rescale_only: {set: {model.absolute_positions: false, model.embedding_unit_rms: true, model.tie_word_embeddings: false}}
+  tied_head: {set: {model.tie_word_embeddings: true}}
+  untied_plain_head: {set: {model.tie_word_embeddings: false, model.untied_head_wide_init: false}}
+_unseen: &unseen {steps: 1000, n_examples: 48, heldout: 24}
+_optimizers: &optimizers
+  train_adamw: {template: train_adamw}
+  train_adamw_tuned: {template: train_adamw_tuned}
+  train_muon_hybrid: {template: train_muon_hybrid}
+
+_conv8: &conv8 {model.codec_mode: conv, model.codec_conv_channels_per_group: 8}
+_patch: &patch {model.codec_mode: patch}
+_real: &real {engine: dataset, seeds: [0, 1], run: {steps: 300}, set: {data.batch_size: 1}}
+# modality -> scale factors studied
+_factors:
+  image: &image [1, 2, 3, 4, 6]
+  video: &video [2, 3, 4, 6, 8]
+  lidar: &lidar [1, 2, 4, 8]
+  audio: &audio [8, 16, 32, 64]
+  control: &control [2, 4, 8, 16, 32, 64]
+_per_scale: &per_scale
+  image_conv8: {set: *conv8, rows: {modality: image_caption, coarsest: 6}, grid: {rows.factor: *image}}
+  image_patch: {set: *patch, rows: {modality: image_caption, coarsest: 6}, grid: {rows.factor: *image}}
+  video_conv8: {set: *conv8, rows: {modality: video_caption, coarsest: 8}, grid: {rows.factor: *video}}
+  video_patch: {set: *patch, rows: {modality: video_caption, coarsest: 8}, grid: {rows.factor: *video}}
+  lidar_conv8: {set: *conv8, rows: {modality: lidar, coarsest: 8}, grid: {rows.factor: *lidar}}
+  lidar_patch: {set: *patch, rows: {modality: lidar, coarsest: 8}, grid: {rows.factor: *lidar}}
+  audio_conv8: {set: *conv8, rows: {modality: audio_caption, coarsest: 64}, grid: {rows.factor: *audio}}
+  audio_patch: {set: *patch, rows: {modality: audio_caption, coarsest: 64}, grid: {rows.factor: *audio}}
+  control_conv8: {set: *conv8, rows: {modality: control, coarsest: 64}, grid: {rows.factor: *control}}
+  control_patch: {set: *patch, rows: {modality: control, coarsest: 64}, grid: {rows.factor: *control}}
+_one_row: &one_row
+  text: {rows: {modality: text}}
+  image_caption: {rows: {modality: image_caption, factor: 2}}
+  video_caption: {rows: {modality: video_caption, factor: 4}}
+  lidar: {rows: {modality: lidar, factor: 4}}
+  audio_caption: {rows: {modality: audio_caption, factor: 16}}
+  control: {rows: {modality: control, factor: 8}}
+
+experiments:
+  tables: {variants: *codecs}
+  flow:
+    run: {steps: 1800}
+    variants: &flows
+      mdlm_control: {template: flow_mdlm_control, set: {train.mask_reweight: true}}
+      dfm_linear: {template: flow_dfm_linear, set: {train.mask_reweight: false}}
+      dfm_cubic: {template: flow_dfm_cubic, set: {train.mask_reweight: false}}
+  heldout:
+    run: *unseen
+    variants:
+      mdlm_control: {template: flow_heldout_mdlm_control, set: {train.mask_reweight: true}}
+      dfm_linear: {template: flow_heldout_dfm_linear, set: {train.mask_reweight: false}}
+      dfm_cubic: {template: flow_heldout_dfm_cubic, set: {train.mask_reweight: false}}
+  curriculum: {template: flow_mdlm_control, run: {steps: 1800, curriculum: true}}
+  sweeps:
+    seeds: [0]
+    variants:
+      layers1: {set: {model.n_layers: 1}}
+      layers2: {set: {model.n_layers: 2}}
+      layers4: {set: {model.n_layers: 4}}
+      layers8: {set: {model.n_layers: 8}, run: {steps: 300}}
+      moe_top1: {template: moe_top1}
+      moe_top2: {template: moe_top2}
+      clip3: {template: codec_conv_cpg8, set: {train.mask_reweight_clip: 3.0}}
+      clip30: {template: codec_conv_cpg8, set: {train.mask_reweight_clip: 30.0}}
+      attnres1: {set: {model.n_layers: 4, model.attnres_block_size: 1}}
+      attnres2: {set: {model.n_layers: 4, model.attnres_block_size: 2}}
+      attnres4: {set: {model.n_layers: 4, model.attnres_block_size: 4}}
+      scales2: {set: {model.num_scales: 2}}
+      scales3: {set: {model.num_scales: 3}}
+      scales4: {set: {model.num_scales: 4}}
+      len64: {set: {data.max_len: 64}}
+      len128: {set: {data.max_len: 128}}
+      len256: {set: {data.max_len: 256}}
+      batch1: {set: {data.batch_size: 1}}
+      batch4: {set: {data.batch_size: 4}}
+      batch16: {set: {data.batch_size: 16}}
+  screen:
+    template: flow_heldout_mdlm_control
+    seeds: [0, 1]
+    run: *unseen
+    variants:
+      reference: {}
+      untied_head: {set: {model.tie_word_embeddings: false}}
+      lr_1e-3: {set: {train.lr: 0.001}}
+      lr_3e-3: {set: {train.lr: 0.003}}
+      mask_p_max_0.5: {set: {train.mask_p_max: 0.5}}
+      reweight_clip_3: {set: {train.mask_reweight_clip: 3.0}}
+      init_range_0.1: {set: {model.initializer_range: 0.1}}
+      codec_patch: {set: {model.codec_mode: patch}}
+      conv_8_channels: {set: {model.codec_conv_channels_per_group: 8}}
+      mixer_rank_64: {set: {model.codec_mixer_rank: 64}}
+      conv_kernel_8: {set: {model.linear_conv_kernel_dim: 8}}
+      scales_2: {set: {model.num_scales: 2}}
+      stride_5: {set: {model.stride: 5}}
+      attention_only: {set: {model.attn_type: vanilla}}
+      window_32: {set: {model.window_size: 32}}
+      layers_4: {set: {model.n_layers: 4}}
+      d_model_128: {set: {model.d_model: 128}}
+      moe: {set: {model.use_moe: true}}
+      separate_qkv: {set: {model.liz2_share_qkv: false}}
+  ablation: {variants: *changes}
+  ablation_unseen: {template: flow_heldout_mdlm_control, run: *unseen, variants: *changes}
+  optimizers:
+    seeds: [9, 10]
+    variants: *optimizers
+    grid: {train.lr: [0.0005, 0.001, 0.002, 0.004, 0.008, 0.016, 0.032]}
+  optimizers_final:
+    run: {steps: 1800}
+    variants:
+      <<: *optimizers
+      train_stratified: {template: train_stratified}
+      train_antithetic: {template: train_antithetic}
+    # per variant, the value of `key` with the lowest mean reference CE in experiment `from`
+    select: {from: optimizers, key: train.lr, alias: {train_stratified: train_adamw, train_antithetic: train_adamw}}
+
+  # --- real rows ---
+  overfit_modality: {<<: *real, variants: *one_row, grid: {train.noise_kind: [uniform, mask]}}
+  overfit_scale: {<<: *real, variants: *per_scale}
+  overfit_equal: {<<: *real, rows: {crop: coarsest}, variants: *per_scale}
+  overfit_text_crop: {<<: *real, variants: {text300: {rows: {modality: text, crop: 300}, set: {train.noise_kind: mask, data.batch_size: 1}}}}
+  memscale:
+    <<: *real
+    seeds: [0]
+    run: {passes: 300}
+    rows: {crop: 128}
+    grid: {rows.per_modality: [1, 2, 4, 8]}
+  memiso:
+    <<: *real
+    seeds: [0, 1, 2]
+    run: {passes: 300}
+    rows: {crop: 128}
+    variants:
+      text_alone: {rows: {members: [[text, null]]}}
+      image_alone: {rows: {members: [[image_caption, 2]]}}
+      audio16_alone: {rows: {members: [[audio_caption, 16]]}}
+      audio32_alone: {rows: {members: [[audio_caption, 32]]}}
+      text_two_rows: {rows: {members: [[text, null], [text, null]]}}
+      text_and_image: {rows: {members: [[text, null], [image_caption, 2]]}}
+      text_and_image_x4: {rows: {members: [[text, null], [image_caption, 2]]}, run: {passes: 1200}}
+  scale_grid:
+    <<: *real
+    seeds: [0]
+    run: {steps: 50}
+    set: {data.batch_size: 2}
+    rows: {crop: coarsest, per_modality: 8, unseen: 8}
+    variants: *per_scale
+  lr_seeds:
+    <<: *real
+    run: {steps: 33}
+    set: {data.batch_size: 4}
+    rows: {per_modality: 10}
+    grid: {train.lr: [0.001, 0.003, 0.008]}
+  curves:
+    <<: *real
+    seeds: [0, 1, 2]
+    run: {steps: 400}
+    set: {data.batch_size: 4}
+    rows: {per_modality: 92, unseen: 8}
+  stride:
+    <<: *real
+    run: {steps: 600}
+    set: {model.num_scales: 1, model.modality_scales: {0: [0], 1: [0], 2: [0], 3: [0], 4: [0], 5: [0], 6: [0], 7: [0], 8: [0]}}
+    rows: {copies: 16}
+    variants:
+      text: {rows: {modality: text, crop: 1200}}
+      image_caption: {rows: {modality: image_caption, factor: 2}}
+      video_caption: {rows: {modality: video_caption, factor: 4}}
+      lidar: {rows: {modality: lidar, factor: 4}}
+      audio_caption: {rows: {modality: audio_caption, factor: 16}}
+    grid: {model.stride: [3, 5, 9, 16, 25]}
+  ablation_image: {<<: *real, seeds: [0, 1, 2], rows: {modality: image_caption, factor: 2}, variants: *changes}
+  ablation_lidar: {<<: *real, seeds: [0, 1, 2], rows: {modality: lidar, factor: 4}, variants: *changes}

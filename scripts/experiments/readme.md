@@ -57,5 +57,5 @@ The `exploration/` package next door holds the importable pieces these scripts u
 - `plot_stride_heatmap.py`: CE heatmaps of the stride sweep (modality x patch size along training).
 
 
-- `run_tab_sweeps.py`: the tab:sweeps variants. Every non-GPU experiment in one command: `python experiments.py` (repo root).
-- `run_fix_ablation.py`: each model change removed in turn (article comparison).
+- `run_position_probe.py`: CE after shifting or lengthening the memorized sentence.
+- `run_grid.py`: runs any grid of `configs/experiments.yaml` (one JSON per run).

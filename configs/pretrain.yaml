@@ -9,7 +9,7 @@ hf_data:
 model:
   codec_mixer_residual: true
   absolute_positions: true
-  tie_word_embeddings: false
+  tie_word_embeddings: true
   d_model: 64
   n_heads: 4
   n_layers: 4

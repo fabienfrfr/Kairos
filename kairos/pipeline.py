@@ -1039,6 +1039,7 @@ class KairosMultimodalPipeline:
         heldout: int = 0,
         checkpoint: str | Path | None = None,
         checkpoint_every: int = 50,
+        after_training=None,
     ) -> list[dict]:
         """Trains on a tiny subset to check memorization, walking the active curriculum stages."""
         self._require_built()
@@ -1175,6 +1176,8 @@ class KairosMultimodalPipeline:
 
             if checkpoint:
                 checkpoint.unlink(missing_ok=True)
+            if after_training is not None:
+                after_training(logs)  # the trained weights are restored when this method returns
             self.overfit_reference_loss = self._reference_loss(loader)
             self.overfit_sampling_accuracy = self._sampling_accuracy(loader)
             self.overfit_heldout_loss = None
