@@ -1,0 +1,614 @@
+# The experiments of the paper (v3), one entry per table or figure. Settings are written out here and inherit nothing,
+# so that later changes of the pretraining defaults (e.g. the tied head) do not alter them.
+#   python experiments.py reads experiments.yaml; this file: run_grid.py --spec configs/paper_v3.yaml <entry>
+# The published numbers were produced before this file existed; it records their settings.
+# GPU pilots: configs/pretrain_full.yaml (train.py).
+base: pretrain_real.yaml
+inherit: []
+defaults:
+  template: baseline
+  seeds: [0, 1, 2, 3]
+  run: {steps: 600, n_examples: 16, heldout: 0}
+_codecs:
+  baseline:
+    template: baseline
+    set: {train.lr: 0.001, train.mask_p_max: 0.3, train.mask_reweight: false}
+  attn_vanilla:
+    template: attn_vanilla
+    set: {train.lr: 0.001, train.mask_p_max: 0.3, train.mask_reweight: false}
+  codec_conv_cpg8:
+    template: codec_conv_cpg8
+    set: {train.lr: 0.001, train.mask_p_max: 0.3, train.mask_reweight: false}
+  codec_conv_dense:
+    template: codec_conv_dense
+    set: {train.lr: 0.001, train.mask_p_max: 0.3, train.mask_reweight: false}
+  codec_patch:
+    template: codec_patch
+    set: {train.lr: 0.001, train.mask_p_max: 0.3, train.mask_reweight: false}
+  liz2_separate_qkv:
+    template: liz2_separate_qkv
+    set: {train.lr: 0.001, train.mask_p_max: 0.3, train.mask_reweight: false}
+_changes:
+  all_on:
+    set: {model.codec_mixer_residual: true, model.absolute_positions: true, model.tie_word_embeddings: false}
+  v2_model:
+    set: {model.codec_mixer_residual: false, model.absolute_positions: false, model.tie_word_embeddings: true}
+  no_residual:
+    set: {model.codec_mixer_residual: false, model.tie_word_embeddings: false}
+  no_positions:
+    set: {model.absolute_positions: false, model.tie_word_embeddings: false}
+  rescale_only:
+    set: {model.absolute_positions: false, model.embedding_unit_rms: true, model.tie_word_embeddings: false}
+  tied_head:
+    set: {model.tie_word_embeddings: true}
+  untied_plain_head:
+    set: {model.tie_word_embeddings: false, model.untied_head_wide_init: false}
+_unseen: {steps: 1000, n_examples: 48, heldout: 24}
+_optimizers:
+  train_adamw: {template: train_adamw}
+  train_adamw_tuned: {template: train_adamw_tuned}
+  train_muon_hybrid: {template: train_muon_hybrid}
+_conv8: {model.codec_mode: conv, model.codec_conv_channels_per_group: 8}
+_patch: {model.codec_mode: patch}
+_real:
+  engine: dataset
+  seeds: [0, 1]
+  run: {steps: 300}
+  set: {data.batch_size: 1}
+_factors:
+  image: [1, 2, 3, 4, 6]
+  video: [2, 3, 4, 6, 8]
+  lidar: [1, 2, 4, 8]
+  audio: [8, 16, 32, 64]
+  control: [2, 4, 8, 16, 32, 64]
+_per_scale:
+  image_conv8:
+    set: {model.codec_mode: conv, model.codec_conv_channels_per_group: 8}
+    rows: {modality: image_caption, coarsest: 6}
+    grid:
+      rows.factor: [1, 2, 3, 4, 6]
+  image_patch:
+    set: {model.codec_mode: patch}
+    rows: {modality: image_caption, coarsest: 6}
+    grid:
+      rows.factor: [1, 2, 3, 4, 6]
+  video_conv8:
+    set: {model.codec_mode: conv, model.codec_conv_channels_per_group: 8}
+    rows: {modality: video_caption, coarsest: 8}
+    grid:
+      rows.factor: [2, 3, 4, 6, 8]
+  video_patch:
+    set: {model.codec_mode: patch}
+    rows: {modality: video_caption, coarsest: 8}
+    grid:
+      rows.factor: [2, 3, 4, 6, 8]
+  lidar_conv8:
+    set: {model.codec_mode: conv, model.codec_conv_channels_per_group: 8}
+    rows: {modality: lidar, coarsest: 8}
+    grid:
+      rows.factor: [1, 2, 4, 8]
+  lidar_patch:
+    set: {model.codec_mode: patch}
+    rows: {modality: lidar, coarsest: 8}
+    grid:
+      rows.factor: [1, 2, 4, 8]
+  audio_conv8:
+    set: {model.codec_mode: conv, model.codec_conv_channels_per_group: 8}
+    rows: {modality: audio_caption, coarsest: 64}
+    grid:
+      rows.factor: [8, 16, 32, 64]
+  audio_patch:
+    set: {model.codec_mode: patch}
+    rows: {modality: audio_caption, coarsest: 64}
+    grid:
+      rows.factor: [8, 16, 32, 64]
+  control_conv8:
+    set: {model.codec_mode: conv, model.codec_conv_channels_per_group: 8}
+    rows: {modality: control, coarsest: 64}
+    grid:
+      rows.factor: [2, 4, 8, 16, 32, 64]
+  control_patch:
+    set: {model.codec_mode: patch}
+    rows: {modality: control, coarsest: 64}
+    grid:
+      rows.factor: [2, 4, 8, 16, 32, 64]
+_one_row:
+  text:
+    rows: {modality: text}
+  image_caption:
+    rows: {modality: image_caption, factor: 2}
+  video_caption:
+    rows: {modality: video_caption, factor: 4}
+  lidar:
+    rows: {modality: lidar, factor: 4}
+  audio_caption:
+    rows: {modality: audio_caption, factor: 16}
+  control:
+    rows: {modality: control, factor: 8}
+experiments:
+  tables:
+    variants:
+      baseline:
+        template: baseline
+        set: {train.lr: 0.001, train.mask_p_max: 0.3, train.mask_reweight: false}
+      attn_vanilla:
+        template: attn_vanilla
+        set: {train.lr: 0.001, train.mask_p_max: 0.3, train.mask_reweight: false}
+      codec_conv_cpg8:
+        template: codec_conv_cpg8
+        set: {train.lr: 0.001, train.mask_p_max: 0.3, train.mask_reweight: false}
+      codec_conv_dense:
+        template: codec_conv_dense
+        set: {train.lr: 0.001, train.mask_p_max: 0.3, train.mask_reweight: false}
+      codec_patch:
+        template: codec_patch
+        set: {train.lr: 0.001, train.mask_p_max: 0.3, train.mask_reweight: false}
+      liz2_separate_qkv:
+        template: liz2_separate_qkv
+        set: {train.lr: 0.001, train.mask_p_max: 0.3, train.mask_reweight: false}
+    seeds: [0, 1, 2, 3, 4]
+    set: {train.lr: 0.001, train.mask_p_max: 0.3, train.mask_reweight: false}
+  flow:
+    run: {steps: 1800}
+    variants:
+      mdlm_control:
+        template: flow_mdlm_control
+        set: {train.lr: 0.001, train.mask_p_max: 1.0, train.mask_reweight: true}
+      dfm_linear:
+        template: flow_dfm_linear
+        set: {train.lr: 0.001, train.mask_p_max: 1.0, train.mask_reweight: false}
+      dfm_cubic:
+        template: flow_dfm_cubic
+        set: {train.lr: 0.001, train.mask_p_max: 1.0, train.mask_reweight: false}
+  heldout:
+    run: {steps: 1000, n_examples: 48, heldout: 24}
+    variants:
+      mdlm_control:
+        template: flow_heldout_mdlm_control
+        set: {train.lr: 0.001, train.mask_p_max: 1.0, train.mask_reweight: true}
+      dfm_linear:
+        template: flow_heldout_dfm_linear
+        set: {train.lr: 0.001, train.mask_p_max: 1.0, train.mask_reweight: false}
+      dfm_cubic:
+        template: flow_heldout_dfm_cubic
+        set: {train.lr: 0.001, train.mask_p_max: 1.0, train.mask_reweight: false}
+  curriculum:
+    template: flow_mdlm_control
+    run: {steps: 1800, curriculum: true}
+    set: {train.lr: 0.001}
+  sweeps:
+    seeds: [0]
+    variants:
+      layers1:
+        set: {train.lr: 0.001, model.n_layers: 1}
+      layers2:
+        set: {train.lr: 0.001, model.n_layers: 2}
+      layers4:
+        set: {train.lr: 0.001, model.n_layers: 4}
+      layers8:
+        set: {train.lr: 0.001, model.n_layers: 8}
+        run: {steps: 300, curriculum: true}
+      moe_top1:
+        template: moe_top1
+        set: {train.lr: 0.001}
+      moe_top2:
+        template: moe_top2
+        set: {train.lr: 0.001}
+      clip3:
+        template: codec_conv_cpg8
+        set: {train.lr: 0.001, train.mask_reweight_clip: 3.0}
+      clip30:
+        template: codec_conv_cpg8
+        set: {train.lr: 0.001, train.mask_reweight_clip: 30.0}
+      attnres4:
+        set: {train.lr: 0.001, model.n_layers: 4, model.attnres_block_size: 4}
+      scales2:
+        set: {train.lr: 0.001, model.num_scales: 2}
+      scales3:
+        set: {train.lr: 0.001, model.num_scales: 3}
+      scales4:
+        set: {train.lr: 0.001, model.num_scales: 4}
+      len64:
+        set: {train.lr: 0.001, data.max_len: 64}
+      len128:
+        set: {train.lr: 0.001, data.max_len: 128}
+      len256:
+        set: {train.lr: 0.001, data.max_len: 256}
+      batch1:
+        set: {train.lr: 0.001, data.batch_size: 1}
+      batch4:
+        set: {train.lr: 0.001, data.batch_size: 4}
+      batch16:
+        set: {train.lr: 0.001, data.batch_size: 16}
+      attnres8:
+        set: {train.lr: 0.001, model.n_layers: 4, model.attnres_block_size: 8}
+      attnres16:
+        set: {train.lr: 0.001, model.n_layers: 4, model.attnres_block_size: 16}
+    run: {steps: 600, curriculum: true}
+  ablation:
+    variants:
+      all_on:
+        set: {train.lr: 0.001, train.mask_p_max: 0.3, train.mask_reweight: false, model.codec_mixer_residual: true, model.absolute_positions: true,
+          model.tie_word_embeddings: false}
+      v2_model:
+        set: {train.lr: 0.001, train.mask_p_max: 0.3, train.mask_reweight: false, model.codec_mixer_residual: false, model.absolute_positions: false,
+          model.tie_word_embeddings: true}
+      no_residual:
+        set: {train.lr: 0.001, train.mask_p_max: 0.3, train.mask_reweight: false, model.codec_mixer_residual: false, model.tie_word_embeddings: false}
+      no_positions:
+        set: {train.lr: 0.001, train.mask_p_max: 0.3, train.mask_reweight: false, model.absolute_positions: false, model.tie_word_embeddings: false}
+      rescale_only:
+        set: {train.lr: 0.001, train.mask_p_max: 0.3, train.mask_reweight: false, model.absolute_positions: false, model.embedding_unit_rms: true,
+          model.tie_word_embeddings: false}
+      tied_head:
+        set: {train.lr: 0.001, train.mask_p_max: 0.3, train.mask_reweight: false, model.tie_word_embeddings: true}
+      untied_plain_head:
+        set: {train.lr: 0.001, train.mask_p_max: 0.3, train.mask_reweight: false, model.tie_word_embeddings: false, model.untied_head_wide_init: false}
+  ablation_unseen:
+    template: flow_heldout_mdlm_control
+    run: {steps: 1000, n_examples: 48, heldout: 24}
+    variants:
+      all_on:
+        set: {train.lr: 0.001, train.mask_p_max: 1.0, train.mask_reweight: true, model.codec_mixer_residual: true, model.absolute_positions: true,
+          model.tie_word_embeddings: false}
+      v2_model:
+        set: {train.lr: 0.001, train.mask_p_max: 1.0, train.mask_reweight: true, model.codec_mixer_residual: false, model.absolute_positions: false,
+          model.tie_word_embeddings: true}
+      no_residual:
+        set: {train.lr: 0.001, train.mask_p_max: 1.0, train.mask_reweight: true, model.codec_mixer_residual: false, model.tie_word_embeddings: false}
+      no_positions:
+        set: {train.lr: 0.001, train.mask_p_max: 1.0, train.mask_reweight: true, model.absolute_positions: false, model.tie_word_embeddings: false}
+      rescale_only:
+        set: {train.lr: 0.001, train.mask_p_max: 1.0, train.mask_reweight: true, model.absolute_positions: false, model.embedding_unit_rms: true,
+          model.tie_word_embeddings: false}
+      tied_head:
+        set: {train.lr: 0.001, train.mask_p_max: 1.0, train.mask_reweight: true, model.tie_word_embeddings: true}
+      untied_plain_head:
+        set: {train.lr: 0.001, train.mask_p_max: 1.0, train.mask_reweight: true, model.tie_word_embeddings: false, model.untied_head_wide_init: false}
+  optimizers:
+    seeds: [9, 10]
+    variants:
+      train_adamw:
+        template: train_adamw
+        set: {train.mask_p_max: 1.0, train.mask_reweight: true}
+      train_adamw_tuned:
+        template: train_adamw_tuned
+        set: {train.mask_p_max: 1.0, train.mask_reweight: true}
+      train_muon_hybrid:
+        template: train_muon_hybrid
+        set: {train.mask_p_max: 1.0, train.mask_reweight: true}
+    grid:
+      train.lr: [0.0005, 0.001, 0.002, 0.004, 0.008, 0.016, 0.032]
+  optimizers_final:
+    run: {steps: 1800}
+    variants:
+      train_adamw:
+        template: train_adamw
+        set: {train.mask_p_max: 1.0, train.mask_reweight: true}
+      train_adamw_tuned:
+        template: train_adamw_tuned
+        set: {train.mask_p_max: 1.0, train.mask_reweight: true}
+      train_muon_hybrid:
+        template: train_muon_hybrid
+        set: {train.mask_p_max: 1.0, train.mask_reweight: true}
+      train_stratified:
+        template: train_stratified
+        set: {train.mask_p_max: 1.0, train.mask_reweight: true}
+      train_antithetic:
+        template: train_antithetic
+        set: {train.mask_p_max: 1.0, train.mask_reweight: true}
+    select:
+      from: optimizers
+      key: train.lr
+      alias: {train_stratified: train_adamw, train_antithetic: train_adamw}
+  overfit_modality:
+    engine: dataset
+    seeds: [0, 1]
+    run: {steps: 300}
+    set: {model.tie_word_embeddings: false, model.codec_mixer_residual: true, model.absolute_positions: true, train.lr: 0.008,
+      train.mask_p_max: 1.0, train.mask_reweight: true, data.batch_size: 1}
+    variants:
+      text:
+        rows: {modality: text}
+      image_caption:
+        rows: {modality: image_caption, factor: 2}
+      video_caption:
+        rows: {modality: video_caption, factor: 4}
+      lidar:
+        rows: {modality: lidar, factor: 4}
+      audio_caption:
+        rows: {modality: audio_caption, factor: 16}
+      control:
+        rows: {modality: control, factor: 8}
+    grid:
+      train.noise_kind: [uniform, mask]
+  overfit_scale:
+    engine: dataset
+    seeds: [0, 1]
+    run: {steps: 300}
+    set: {model.tie_word_embeddings: false, model.codec_mixer_residual: true, model.absolute_positions: true, train.lr: 0.008,
+      train.mask_p_max: 1.0, train.mask_reweight: true, data.batch_size: 1}
+    variants:
+      image_conv8:
+        set: {model.codec_mode: conv, model.codec_conv_channels_per_group: 8}
+        rows: {modality: image_caption, coarsest: 6}
+        grid:
+          rows.factor: [1, 2, 3, 4, 6]
+      image_patch:
+        set: {model.codec_mode: patch}
+        rows: {modality: image_caption, coarsest: 6}
+        grid:
+          rows.factor: [1, 2, 3, 4, 6]
+      video_conv8:
+        set: {model.codec_mode: conv, model.codec_conv_channels_per_group: 8}
+        rows: {modality: video_caption, coarsest: 8}
+        grid:
+          rows.factor: [2, 3, 4, 6, 8]
+      video_patch:
+        set: {model.codec_mode: patch}
+        rows: {modality: video_caption, coarsest: 8}
+        grid:
+          rows.factor: [2, 3, 4, 6, 8]
+      lidar_conv8:
+        set: {model.codec_mode: conv, model.codec_conv_channels_per_group: 8}
+        rows: {modality: lidar, coarsest: 8}
+        grid:
+          rows.factor: [1, 2, 4, 8]
+      lidar_patch:
+        set: {model.codec_mode: patch}
+        rows: {modality: lidar, coarsest: 8}
+        grid:
+          rows.factor: [1, 2, 4, 8]
+      audio_conv8:
+        set: {model.codec_mode: conv, model.codec_conv_channels_per_group: 8}
+        rows: {modality: audio_caption, coarsest: 64}
+        grid:
+          rows.factor: [8, 16, 32, 64]
+      audio_patch:
+        set: {model.codec_mode: patch}
+        rows: {modality: audio_caption, coarsest: 64}
+        grid:
+          rows.factor: [8, 16, 32, 64]
+      control_conv8:
+        set: {model.codec_mode: conv, model.codec_conv_channels_per_group: 8}
+        rows: {modality: control, coarsest: 64}
+        grid:
+          rows.factor: [2, 4, 8, 16, 32, 64]
+      control_patch:
+        set: {model.codec_mode: patch}
+        rows: {modality: control, coarsest: 64}
+        grid:
+          rows.factor: [2, 4, 8, 16, 32, 64]
+  overfit_equal:
+    engine: dataset
+    seeds: [0, 1]
+    run: {steps: 300}
+    set: {model.tie_word_embeddings: false, model.codec_mixer_residual: true, model.absolute_positions: true, train.lr: 0.008,
+      train.mask_p_max: 1.0, train.mask_reweight: true, data.batch_size: 1}
+    rows: {crop: coarsest}
+    variants:
+      image_conv8:
+        set: {model.codec_mode: conv, model.codec_conv_channels_per_group: 8}
+        rows: {modality: image_caption, coarsest: 6}
+        grid:
+          rows.factor: [1, 2, 3, 4, 6]
+      image_patch:
+        set: {model.codec_mode: patch}
+        rows: {modality: image_caption, coarsest: 6}
+        grid:
+          rows.factor: [1, 2, 3, 4, 6]
+      video_conv8:
+        set: {model.codec_mode: conv, model.codec_conv_channels_per_group: 8}
+        rows: {modality: video_caption, coarsest: 8}
+        grid:
+          rows.factor: [2, 3, 4, 6, 8]
+      video_patch:
+        set: {model.codec_mode: patch}
+        rows: {modality: video_caption, coarsest: 8}
+        grid:
+          rows.factor: [2, 3, 4, 6, 8]
+      lidar_conv8:
+        set: {model.codec_mode: conv, model.codec_conv_channels_per_group: 8}
+        rows: {modality: lidar, coarsest: 8}
+        grid:
+          rows.factor: [1, 2, 4, 8]
+      lidar_patch:
+        set: {model.codec_mode: patch}
+        rows: {modality: lidar, coarsest: 8}
+        grid:
+          rows.factor: [1, 2, 4, 8]
+      audio_conv8:
+        set: {model.codec_mode: conv, model.codec_conv_channels_per_group: 8}
+        rows: {modality: audio_caption, coarsest: 64}
+        grid:
+          rows.factor: [8, 16, 32, 64]
+      audio_patch:
+        set: {model.codec_mode: patch}
+        rows: {modality: audio_caption, coarsest: 64}
+        grid:
+          rows.factor: [8, 16, 32, 64]
+      control_conv8:
+        set: {model.codec_mode: conv, model.codec_conv_channels_per_group: 8}
+        rows: {modality: control, coarsest: 64}
+        grid:
+          rows.factor: [2, 4, 8, 16, 32, 64]
+      control_patch:
+        set: {model.codec_mode: patch}
+        rows: {modality: control, coarsest: 64}
+        grid:
+          rows.factor: [2, 4, 8, 16, 32, 64]
+  overfit_text_crop:
+    engine: dataset
+    seeds: [0, 1]
+    run: {steps: 300}
+    set: {model.tie_word_embeddings: false, model.codec_mixer_residual: true, model.absolute_positions: true, train.lr: 0.008,
+      train.mask_p_max: 1.0, train.mask_reweight: true, data.batch_size: 1}
+    variants:
+      text300:
+        rows: {modality: text, crop: 300}
+        set: {train.noise_kind: mask, data.batch_size: 1}
+  memscale:
+    engine: dataset
+    seeds: [0]
+    run: {passes: 300}
+    set: {model.tie_word_embeddings: false, model.codec_mixer_residual: true, model.absolute_positions: true, train.lr: 0.008,
+      train.mask_p_max: 1.0, train.mask_reweight: true, data.batch_size: 1}
+    rows: {crop: 128}
+    grid:
+      rows.per_modality: [1, 2, 4, 8]
+    variants:
+      default: {}
+  memiso:
+    engine: dataset
+    seeds: [0, 1, 2]
+    run: {passes: 300}
+    set: {model.tie_word_embeddings: false, model.codec_mixer_residual: true, model.absolute_positions: true, train.lr: 0.008,
+      train.mask_p_max: 1.0, train.mask_reweight: true, data.batch_size: 1}
+    rows: {crop: 128}
+    variants:
+      text_alone:
+        rows:
+          members:
+          - [text, null]
+      image_alone:
+        rows:
+          members:
+          - [image_caption, 2]
+      audio16_alone:
+        rows:
+          members:
+          - [audio_caption, 16]
+      audio32_alone:
+        rows:
+          members:
+          - [audio_caption, 32]
+      text_two_rows:
+        rows:
+          members:
+          - [text, null]
+          - [text, null]
+      text_and_image:
+        rows:
+          members:
+          - [text, null]
+          - [image_caption, 2]
+      text_and_image_x4:
+        rows:
+          members:
+          - [text, null]
+          - [image_caption, 2]
+        run: {passes: 1200}
+  scale_grid:
+    engine: dataset
+    seeds: [0]
+    run: {steps: 50}
+    set: {model.tie_word_embeddings: false, model.codec_mixer_residual: true, model.absolute_positions: true, train.lr: 0.008,
+      train.mask_p_max: 1.0, train.mask_reweight: true, data.batch_size: 2}
+    rows: {crop: coarsest, per_modality: 8, unseen: 8}
+    variants:
+      image_conv8:
+        set: {model.codec_mode: conv, model.codec_conv_channels_per_group: 8}
+        rows: {modality: image_caption, coarsest: 6}
+        grid:
+          rows.factor: [1, 2, 3, 4, 6]
+      image_patch:
+        set: {model.codec_mode: patch}
+        rows: {modality: image_caption, coarsest: 6}
+        grid:
+          rows.factor: [1, 2, 3, 4, 6]
+      video_conv8:
+        set: {model.codec_mode: conv, model.codec_conv_channels_per_group: 8}
+        rows: {modality: video_caption, coarsest: 8}
+        grid:
+          rows.factor: [2, 3, 4, 6, 8]
+      video_patch:
+        set: {model.codec_mode: patch}
+        rows: {modality: video_caption, coarsest: 8}
+        grid:
+          rows.factor: [2, 3, 4, 6, 8]
+      lidar_conv8:
+        set: {model.codec_mode: conv, model.codec_conv_channels_per_group: 8}
+        rows: {modality: lidar, coarsest: 8}
+        grid:
+          rows.factor: [1, 2, 4, 8]
+      lidar_patch:
+        set: {model.codec_mode: patch}
+        rows: {modality: lidar, coarsest: 8}
+        grid:
+          rows.factor: [1, 2, 4, 8]
+      audio_conv8:
+        set: {model.codec_mode: conv, model.codec_conv_channels_per_group: 8}
+        rows: {modality: audio_caption, coarsest: 64}
+        grid:
+          rows.factor: [8, 16, 32, 64]
+      audio_patch:
+        set: {model.codec_mode: patch}
+        rows: {modality: audio_caption, coarsest: 64}
+        grid:
+          rows.factor: [8, 16, 32, 64]
+      control_conv8:
+        set: {model.codec_mode: conv, model.codec_conv_channels_per_group: 8}
+        rows: {modality: control, coarsest: 64}
+        grid:
+          rows.factor: [2, 4, 8, 16, 32, 64]
+      control_patch:
+        set: {model.codec_mode: patch}
+        rows: {modality: control, coarsest: 64}
+        grid:
+          rows.factor: [2, 4, 8, 16, 32, 64]
+  lr_seeds:
+    engine: dataset
+    seeds: [0, 1]
+    run: {steps: 33}
+    set: {model.tie_word_embeddings: false, model.codec_mixer_residual: true, model.absolute_positions: true, train.lr: 0.008,
+      train.mask_p_max: 1.0, train.mask_reweight: true, data.batch_size: 4}
+    rows: {per_modality: 10}
+    grid:
+      train.lr: [0.001, 0.003, 0.008]
+    variants:
+      default: {}
+  curves:
+    engine: dataset
+    seeds: [0, 1, 2]
+    run: {steps: 400}
+    set: {model.tie_word_embeddings: false, model.codec_mixer_residual: true, model.absolute_positions: true, train.lr: 0.008,
+      train.mask_p_max: 1.0, train.mask_reweight: true, data.batch_size: 4}
+    rows: {per_modality: 8, unseen: 8}
+    variants:
+      default: {}
+  stride:
+    engine: dataset
+    seeds: [0, 1]
+    run: {steps: 600}
+    set:
+      model.tie_word_embeddings: false
+      model.codec_mixer_residual: true
+      model.absolute_positions: true
+      train.lr: 0.001
+      train.mask_p_max: 0.3
+      train.mask_reweight: false
+      model.num_scales: 1
+      model.modality_scales:
+        0: [0]
+        1: [0]
+        2: [0]
+        3: [0]
+        4: [0]
+        5: [0]
+        6: [0]
+        7: [0]
+        8: [0]
+    rows: {copies: 16}
+    variants:
+      text:
+        rows: {modality: text, crop: 1200}
+      image_caption:
+        rows: {modality: image_caption, factor: 2}
+      video_caption:
+        rows: {modality: video_caption, factor: 4}
+      lidar:
+        rows: {modality: lidar, factor: 4}
+      audio_caption:
+        rows: {modality: audio_caption, factor: 16}
+    grid:
+      model.stride: [3, 5, 9, 16, 25]

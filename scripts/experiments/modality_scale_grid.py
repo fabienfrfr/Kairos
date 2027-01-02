@@ -204,22 +204,22 @@ def plot(summaries: list[dict], out_path: str) -> None:
 
     plt.rcParams.update({"font.size": 7, "pdf.fonttype": 42})
     import numpy as np
-    from matplotlib.colors import TwoSlopeNorm
+    from heatmap_style import GAIN_CMAP, gain_norm
 
     labels = [f"{LABEL[s['modality']]} {s['factor']}" for s in summaries]
     mats = [np.array([s[k] for s in summaries]) for k in ("gain", "gain_large")]
     low = min(min(m.min() for m in mats), -0.01)
-    norm = TwoSlopeNorm(0.0, low, max(max(m.max() for m in mats), 0.01))
+    norm = gain_norm(low, max(max(m.max() for m in mats), 0.01))
     fig, axes = plt.subplots(1, 2, figsize=(7.0, 5.6), sharey=True)
     titles = ("floor fitted on the training tokens", "floor fitted on more rows")
     for ax, mat, title in zip(axes, mats, titles, strict=True):
-        image = ax.imshow(mat, aspect="auto", cmap="RdBu", norm=norm)
+        image = ax.imshow(mat, aspect="auto", cmap=GAIN_CMAP, norm=norm)
         steps = summaries[0]["steps"]
         ax.set_xticks(range(len(steps)), steps)
         ax.set_title(title, fontsize=8)
         ax.set_xlabel("optimizer step")
         for i, value in enumerate(mat[:, -1]):
-            ink = "white" if value < 0.6 * low else "black"
+            ink = "white" if value < 0.6 * low or value > 0.14 else "black"
             ax.text(len(steps) - 1, i, f"{value:+.2f}", ha="center", va="center", fontsize=5.5, color=ink)
         for k in range(1, len(labels)):
             if labels[k].split()[0] != labels[k - 1].split()[0]:

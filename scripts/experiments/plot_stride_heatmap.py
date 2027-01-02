@@ -1,4 +1,4 @@
-"""Heatmaps of the stride sweep: CE of each modality and patch size P along training, averaged over the seeds.
+"""Heatmap of the patch-size sweep (corrected model): CE by modality and patch size along training, seed means.
 
 Usage: python scripts/experiments/plot_stride_heatmap.py
 """
@@ -13,47 +13,62 @@ import numpy as np
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from matplotlib.colors import LogNorm
+from heatmap_style import LOSS_CMAP, OVERFIT_SCALE, STRIDE_SCALE, STRIDE_TICKS, log_norm
 
-RESULTS = Path(__file__).parents[2] / "docs" / "experiments" / "results" / "stride_sweep"
-MODALITIES = ("text", "image_caption", "video_caption", "lidar", "audio_caption")
+ROOT = Path(__file__).parents[2]
+RESULTS = ROOT / "docs" / "experiments" / "results" / "stride_sweep" / "fixed"
+MODALITIES = {"text": "Text", "image_caption": "Image", "video_caption": "Video", "lidar": "Lidar", "audio_caption": "Audio"}
 STRIDES = (3, 5, 9, 16, 25)
 
 
-def curves(modality: str, stride: int, split: str) -> list[list[float]]:
+def curves(modality: str, stride: int, split: str) -> np.ndarray:
+    """Seed-mean CE of the modality of interest at each evaluation step."""
     out = []
     for path in sorted(RESULTS.glob(f"{modality}_p{stride}_seed*.json")):
         run = json.loads(path.read_text())
-        if not run["complete"] or run["step"] < 600:
-            continue
         key = next((k for k in run["unigram_floor"] if k != "TEXT"), "TEXT")
         out.append([r["ce"][split]["by_modality"][key] for r in run["log"]])
-    return out
+    return np.mean(out, axis=0)
+
+
+def train_loss(modality: str, stride: int) -> tuple[np.ndarray, float]:
+    """Seed-mean training loss (masks of the training range) in 20-step bins, and its mean over the last 100 steps."""
+    runs = [json.loads(p.read_text())["step_loss"] for p in sorted(RESULTS.glob(f"{modality}_p{stride}_seed*.json"))]
+    loss = np.mean(runs, axis=0)
+    bins = [loss[0], *(loss[k : k + 20].mean() for k in range(0, len(loss), 20))]
+    return np.array(bins), float(loss[-100:].mean())
 
 
 def main() -> None:
-    cmap = plt.get_cmap("viridis_r").with_extremes(bad="lightgrey")
-    for split, name in (("train", "memorized row"), ("heldout", "unseen row")):
-        fig, ax = plt.subplots(figsize=(7, 9), layout="constrained")
-        rows, labels = [], []
-        for modality in MODALITIES:
-            for stride in STRIDES:
-                runs = curves(modality, stride, split)
-                rows.append(np.mean(runs, axis=0) if runs else np.full(31, np.nan))
-                labels.append(f"{modality} P={stride} (n={len(runs)})")
-        image = ax.imshow(np.array(rows), aspect="auto", cmap=cmap, norm=LogNorm(1.0, 10.0))
-        for i, row in enumerate(rows):
-            if not np.isnan(row[-1]):
-                ax.text(30, i, f"{row[-1]:.1f}", ha="center", va="center", fontsize=6, color="white")
-        for k in range(5, len(rows), 5):
-            ax.axhline(k - 0.5, color="white", linewidth=3)
-        ax.set_yticks(range(len(labels)), labels, fontsize=7)
-        ax.set_xticks(range(0, 31, 5), [20 * k for k in range(0, 31, 5)])
+    plt.rcParams.update({"font.size": 7, "pdf.fonttype": 42})
+    fig, axes = plt.subplots(1, 3, figsize=(6.9, 4.4), sharey=True, layout="constrained")
+    pairs = [train_loss(m, s) for m in MODALITIES for s in STRIDES]
+    mats = [np.array([b for b, _ in pairs])]
+    mats += [np.array([curves(m, s, split) for m in MODALITIES for s in STRIDES]) for split in ("train", "heldout")]
+    titles = ("(a) training loss, p ≤ 0.3", "(b) same row, p ~ U(0,1)", "(c) unseen row, p ~ U(0,1)")
+    norms = [log_norm(*OVERFIT_SCALE), log_norm(*STRIDE_SCALE), log_norm(*STRIDE_SCALE)]
+    images = []
+    for k, (ax, mat, norm, title) in enumerate(zip(axes, mats, norms, titles, strict=True)):
+        images.append(ax.imshow(mat, aspect="auto", cmap=LOSS_CMAP, norm=norm))
+        last = mat.shape[1] - 1
+        finals = [f for _, f in pairs] if k == 0 else mat[:, -1]
+        for i, value in enumerate(finals):
+            strong = value < 0.05 or value > 3 if k == 0 else value < 2 or value > 8
+            text = f"{value:.2f}" if k == 0 else f"{value:.1f}"
+            ax.text(last, i, text, ha="right", va="center", fontsize=5.5, color="white" if strong else "black")
+        for row in range(5, len(mat), 5):
+            ax.axhline(row - 0.5, color="black", linewidth=0.8)
+        ax.set_xticks(range(0, last + 1, 10), [20 * n for n in range(0, last + 1, 10)])
         ax.set_xlabel("optimizer step")
-        ax.set_title(f"Stride sweep, CE on the {name} (grey: not run)")
-        fig.colorbar(image, ax=ax, label="cross-entropy (nats, log scale)", shrink=0.6)
-        fig.savefig(RESULTS / f"heatmap_{split}.png", dpi=150)
-        plt.close(fig)
+        ax.set_title(title, loc="left", fontsize=7)
+        ax.tick_params(length=0)
+    axes[0].set_yticks(range(25), [f"{name} P={s}" for name in MODALITIES.values() for s in STRIDES], fontsize=6)
+    for image, ax, ticks, label in (
+        (images[0], axes[0], [0.01, 0.1, 0.5, 2, 8], "training loss (log)"),
+        (images[1], list(axes[1:]), STRIDE_TICKS, "cross-entropy (log; grey: uniform guess)"),
+    ):
+        fig.colorbar(image, ax=ax, orientation="horizontal", aspect=30, ticks=ticks, format="%g", label=label)
+    fig.savefig(ROOT / "docs" / "paper" / "fig_stride_sweep.pdf")
 
 
 if __name__ == "__main__":

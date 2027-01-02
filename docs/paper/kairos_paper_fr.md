@@ -11,13 +11,13 @@ Décembre 2026
 
 ## Résumé
 
-**Contexte.** Les modèles de langage s'appuient généralement sur un tokenizer subword, qui les relie au texte seul. Kairos lit des octets bruts provenant de six modalités et laisse un PyramidalCodec appris les grouper : il encode la séquence en vues parallèles à plusieurs tailles de patchs, exécute un backbone de type Transformer dessus, puis décode vers les octets. Le backbone combine un DeltaNet à gating bidirectionnel et une attention fenêtrée avec des experts mixtes (MoE) creux, et est entraîné par débruitage. Nous demandons si cet assemblage optimise avant de demander s'il est utile.
+**Contexte.** Les modèles de langage s'appuient généralement sur un tokenizer subword, qui les relie au texte seul. Kairos lit des octets bruts provenant de six modalités et laisse un PyramidalCodec appris les grouper : il encode la séquence en vues parallèles à plusieurs tailles de patchs, exécute un backbone de type Transformer dessus, puis décode vers les octets. Le backbone combine un DeltaNet à gating bidirectionnel et une attention fenêtrée avec des experts mixtes (MoE) creux, et est entraîné par débruitage. Ce travail examine si l'architecture assemblée peut être optimisée, préalable à l'évaluation de son utilité.
 
-**Méthodes.** Tests de mémorisation semés sur une phrase répétée (2–8 M de paramètres), puis, sur des lignes réelles (3,8 M de paramètres), mémorisation d'un exemple par modalité et un bref pilote d'entraînement multimodal.
+**Méthodes.** Des tests de surapprentissage sur une phrase répétée (2–8 M de paramètres) et sur quelques lignes réelles par modalité (4,1 M) vérifient l'optimisation et ne visent pas à mesurer la généralisation ; un bref pilote suit la perte sur des lignes non vues. Tous les tests ont été relancés après trois corrections : mixers résiduels dans le codec, positions absolues et tête de sortie non liée.
 
-**Résultats.** Les variantes du codec, qui diffèrent aussi par leur taille, produisent les écarts les plus importants : après 600 pas, la perte minimale moyenne passe de 0,017 (patch, 4,9 M de paramètres) à 0,273 (convolution depthwise, 2,0 M). L'attention hybride n'est pas séparable de l'attention fenêtrée seule. Des exemples courts de chaque modalité peuvent être mémorisés (à l'exception de l'audio à un facteur d'échelle près). Dans le pilote, les lignes non vues restent proches d'un prédicteur unigramme.
+**Résultats.** Les corrections accélèrent la mémorisation (59 pas contre 212 pour atteindre une perte de 1 sur la base), au point que la plupart des tests saturent. La perte sur données non vues ne s'améliore pas : dans le pilote, elle passe de 4,30 à 4,98 tandis que la perte d'entraînement descend de 4,14 à 3,88.
 
-**Conclusions.** L'implémentation optimise. Ces vérifications ne montrent ni généralisation ni supériorité sur les modèles basés sur des tokenizers ; le dimensionnement 200 M/25 M est analytique.
+**Conclusions.** L'implémentation corrigée s'optimise efficacement. La généralisation n'est pas démontrée et relève du pré-entraînement, qui n'est pas encore terminé. Le dimensionnement 200 M/25 M est analytique.
 
 ---
 
@@ -29,22 +29,21 @@ Décembre 2026
 
 Les petits modèles de langage (Liu et al., 2024 ; Allal et al., 2025 ; Gemma Team, 2025) sont souvent entraînés bien au-delà du ratio Chinchilla (Hoffmann et al., 2022) pour réduire le coût d'inférence. Lorsque l'entraînement se déroule sur une seule machine locale, le coût d'entraînement compte aussi. Kairos combine trois leviers d'efficience : un mélange de séquence sous-quadratique, par attention fenêtrée (Beltagy et al., 2020 ; Jiang et al., 2023), modèles à espace d'états (Gu & Dao, 2023) et règle du delta (Yang et al., 2024a, 2024b) ; des MoE creux (Shazeer et al., 2017 ; Fedus et al., 2022 ; Dai et al., 2024 ; DeepSeek-AI, 2024) ; et une diffusion discrète (Austin et al., 2021 ; Lou, Meng & Ermon, 2023 ; Sahoo et al., 2024 ; Nie et al., 2025), qui généralise la modélisation masquée (Devlin et al., 2019). Il abandonne également le tokenizer subword (Xue et al., 2022 ; Yu et al., 2023 ; Pagnoni et al., 2024), étendant à six modalités une idée explorée d'abord sur deux (Furfaro, 2024).
 
-**Question de recherche :** cette combinaison peut-elle conduire la perte de débruitage d'une chaîne d'octets fixe vers près de zéro, et quels choix de conception changent sa vitesse ? La mémorisation est nécessaire, non suffisante.
-
-**Réponse brève :** oui, sur les tâches de mémorisation. Les variantes du codec changent le plus la vitesse ; plusieurs autres choix ne montrent aucun effet mesurable, et la généralisation n'est pas encore démontrée.
+Ce travail pose deux questions : cette combinaison peut-elle amener la perte de débruitage d'une séquence d'octets fixe près de zéro, et quels choix de conception déterminent sa vitesse ? Les expériences sont des tests de surapprentissage volontaire. Ajuster une phrase ou quelques lignes vérifie que les gradients atteignent tous les composants et que la capacité du modèle est suffisante ; aucune généralisation n'est attendue d'un tel protocole, et un ajustement plus rapide peut s'accompagner d'une perte plus élevée sur des passages non vus. La généralisation est évaluée séparément, par les entraînements pilote et complet. Le modèle corrigé mémorise rapidement ces ensembles (§5.1), de sorte que la plupart des tests saturent ; la généralisation reste à démontrer.
 
 **Contributions :**
 
 1. Un PyramidalCodec qui enveloppe des backbones parallèles et constitue l'interface unique entre les octets bruts et eux (§3.2).
 2. L'architecture, spécifiée à partir de son implémentation (figure d'ouverture, §3).
-3. Des tests de convergence semés sur le codec, l'attention et les choix d'entraînement, ainsi que des tests d'un exemple par modalité et par facteur d'échelle (§5).
-4. Un cas où un effet clair obtenu sur une seule exécution ne survit pas aux contrôles (§5.3).
+3. Des tests de convergence semés sur le codec, l'attention et les choix d'entraînement, un balayage de la taille de patch et des tests d'un exemple par modalité et par facteur d'échelle (§5).
+4. Un effet observé sur une seule exécution et non reproduit sous contrôles (§5.4).
+5. Une ablation de trois corrections d'implémentation et de leur effet sur la mémorisation et sur le texte non vu (§5.1).
 
 ## 2. Travaux connexes
 
-**Attention efficace.** L'attention pleine (Vaswani et al., 2017) est quadratique. Kairos exécute une règle du delta à gating (Yang et al., 2024a, 2024b) et une fenêtre glissante (Beltagy et al., 2020 ; Jiang et al., 2023) avec embeddings rotatifs (Su et al., 2024), toutes deux bidirectionnelles, couplées par des projections partagées comme dans TPTT (Furfaro, 2025). L'attention à groupes de requêtes (Ainslie et al., 2023) est prise en charge mais non exercée.
+**Attention efficace.** L'attention pleine (Vaswani et al., 2017) est quadratique. Kairos exécute une règle du delta à gating (Yang et al., 2024a, 2024b) et une fenêtre glissante (Beltagy et al., 2020 ; Jiang et al., 2023) avec embeddings rotatifs (Su et al., 2024), toutes deux bidirectionnelles, couplées par des projections partagées comme dans TPTT (Furfaro, 2025). L'attention à groupes de requêtes (Ainslie et al., 2023) est prise en charge mais non exercée. Mixture-of-Depths (Raposo et al., 2024) apprend quelles positions reçoivent du calcul à chaque couche ; le routeur d'échelles de Kairos choisit les échelles d'après la modalité.
 
-**Modèles au niveau des octets et hiérarchiques.** ByT5 (Xue et al., 2022) supprime le tokenizer subword. MegaByte (Yu et al., 2023) et le Byte Latent Transformer (Pagnoni et al., 2024) regroupent des octets en patchs ; les Hourglass Transformers (Nawrot et al., 2022) raccourcissent puis réétendent la séquence, et Perceiver-IO (Jaegle et al., 2021) lit des entrées brutes vers un tableau latent. Kairos traite au contraire plusieurs échelles de patchs d'une même séquence en parallèle ; contrairement au Next-Concept Modeling (Kumbong et al., 2026), il ne les quantifie pas.
+**Modèles au niveau des octets et hiérarchiques.** ByT5 (Xue et al., 2022) supprime le tokenizer subword. MegaByte (Yu et al., 2023) et le Byte Latent Transformer (Pagnoni et al., 2024) regroupent des octets en patchs ; les Hourglass Transformers (Nawrot et al., 2022) raccourcissent puis réétendent la séquence, et Perceiver-IO (Jaegle et al., 2021) lit des entrées brutes vers un tableau latent. Kairos traite au contraire plusieurs échelles de patchs d'une même séquence en parallèle. H-Net (Hwang, Wang & Gu, 2025) apprend de bout en bout des frontières de découpage dépendant du contenu, et Bolmo (Minixhofer et al., 2025) convertit des modèles subword en modèles au niveau des octets à frontières apprises, à une échelle (1 et 7 milliards) bien au-delà de la nôtre ; Kairos utilise des tailles de patch fixes. Contrairement au Next-Concept Modeling (Kumbong et al., 2026), il ne les quantifie pas.
 
 **Diffusion, flow matching et entraînement.** La corruption suit la transition uniforme du D3PM (Austin et al., 2021), le poids de perte suit MDLM (Sahoo et al., 2024), avec autoconditionnement (Chen, Zhang & Hinton, 2022). C'est aussi une marche du flow matching discret (Gat et al., 2024) ; les modèles de langage à flow matching continu (Hu et al., 2026 ; Chen et al., 2026 ; Lee et al., 2026) ne sont pas utilisés ici. Nous testons Muon (Jordan et al., 2024 ; Liu et al., 2025) et des tirages structurés de niveau de bruit, liés au diffusion par blocs (Arriola et al., 2025).
 
@@ -52,7 +51,7 @@ Les petits modèles de langage (Liu et al., 2024 ; Allal et al., 2025 ; Gemma Te
 
 **Directions connexes non utilisées ici.** Qwen3.8-Flash-Next (Qwen Team, 2026) combine trois d'entre elles. La *mémoire n-gramme* effectue une recherche d'embeddings dans le contexte local (Roy et al., 2022 ; Cheng et al., 2026), un homologue fondé sur des tables du regroupement que notre codec apprend. Son *residu à gating* élargit le flux résiduel en quatre branches, s'appuyant sur les Hyper-Connections (Zhu et al., 2024 ; Xie et al., 2025) et le gating élément par élément (Qiu et al., 2025) ; ses auteurs rapportent une perte au niveau du Full AttnRes et légèrement inférieure au Block-AttnRes. La *prédiction multi-jetons* (Stern, Shazeer & Uszkoreit, 2018 ; Gloeckle et al., 2024) entraîne plusieurs jetons futurs à la fois. Kairos n'implémente aucune des trois.
 
-**Positionnement.** Notre contribution principale est le PyramidalCodec. Des modèles de langage multi-échelles existent : Subramanian et al. (2020) apprennent des représentations textuelles à plusieurs échelles, et MegaByte regroupe des octets en patchs. Le codec s'en distingue par sa conception : il lit un flux d'octets multimodal comme des vues parallèles, enveloppe un backbone autour de chaque échelle, achemine chaque modalité vers un sous-ensemble d'échelles et les fusionne à nouveau en octets. Nous n'avons connaissance d'aucun antérieur combinant cette architecture, même s'il n'y a pas eu de recherche systématique dans la littérature. Les autres composants sont assemblés à partir des travaux ci-dessus, avec un gate mémoire inter-sessions comme addition secondaire.
+**Positionnement.** Notre contribution principale est le PyramidalCodec. Des modèles de langage multi-échelles existent : Subramanian et al. (2020) apprennent des représentations textuelles à plusieurs échelles, le Hierarchical Reasoning Model (Wang et al., 2025) couple des modules récurrents à deux échelles de temps, et MegaByte regroupe des octets en patchs. Le codec s'en distingue par sa conception : il lit un flux d'octets multimodal comme des vues parallèles, enveloppe un backbone autour de chaque échelle, achemine chaque modalité vers un sous-ensemble d'échelles et les fusionne à nouveau en octets. Nous n'avons connaissance d'aucun antérieur combinant cette architecture, même s'il n'y a pas eu de recherche systématique dans la littérature. Les autres composants sont assemblés à partir des travaux ci-dessus, avec un gate mémoire inter-sessions comme addition secondaire.
 
 ## 3. Modèle
 
@@ -66,7 +65,7 @@ Le tokenizer hérite de ByT5 (Xue et al., 2022) : un vocabulaire unique de 290 e
 
 $$q=\Big\lfloor \text{clip}\Big(\frac{x-\ell}{u-\ell},\,0,\,1\Big)\,(256^{n}-1)\Big\rfloor,\qquad b_k=\Big\lfloor q/256^{\,n-1-k}\Big\rfloor \bmod 256,$$
 
-**Tableau 1 — Sérialisation des octets par modalité (`kairos/tokenizer.py`) ; le format contrôle suit Furfaro (2024).**
+**Tableau 1 — Sérialisation des octets par modalité ; le format contrôle suit Furfaro (2024).**
 
 | Modalité | Sérialisation des octets | Marqueurs | Familles |
 |---|---|---|---|
@@ -79,9 +78,9 @@ $$q=\Big\lfloor \text{clip}\Big(\frac{x-\ell}{u-\ell},\,0,\,1\Big)\,(256^{n}-1)\
 
 ### 3.2 PyramidalCodec : une architecture autour de backbones parallèles
 
-L'approche principale est la suivante : lire la même séquence à plusieurs niveaux d'échelle — sur le schéma (`kairos_codec.pdf`), 27 octets sont lus comme 9 groupes de 3 et comme 3 groupes de 9, puis les vues sont fusionnées pour prédire chaque octet. La sérialisation des octets ci-dessus n'a pas de vocabulaire appris : regrouper des octets en unités plus grandes (le rôle du tokenizer subword) est appris à l'intérieur du réseau — le codec se branche après l'embedding d'octet, enveloppe un backbone Transformer par échelle et décode à nouveau vers les octets en sortie. Un embedding d'octet et ce codec remplacent donc les tokenizers, embeddings et encodeurs/décodeurs par modalité d'un pipeline multimodal classique. Aucun baseline sans tokenizer ni sans codec n'est encore comparé ; son bénéfice reste à démontrer. La perte du codec est la seule variable comparée dans le tableau 3. L'idée est de lire une même phrase à plusieurs niveaux de zoom : sur la figure ci-dessous (`kairos_codec.pdf`), 27 octets sont vus comme 9 groupes de 3 et comme 3 groupes de 9, puis les vues sont fusionnées pour prédire chaque octet. La sérialisation des octets ci-dessus n'a pas de vocabulaire appris. Regrouper des octets en unités plus larges — le rôle du tokenizer subword — est appris à l'intérieur du réseau : le codec se branche après l'embedding des octets, enveloppe un backbone de type Transformer par échelle, et décode à nouveau vers les octets en sortie. Un embedding d'octet et ce codec remplacent donc les tokenizers, embeddings et encodeurs/décodeurs par modalité d'un pipeline multimodal classique. Aucun baseline sans tokenizer ni sans codec n'est encore comparé ; son bénéfice reste à démontrer.
+L'idée est de lire une même phrase à plusieurs niveaux de zoom : sur la figure ci-dessous (`kairos_codec.pdf`), 27 octets sont vus comme 9 groupes de 3 et comme 3 groupes de 9, puis les vues sont fusionnées pour prédire chaque octet. La sérialisation des octets ci-dessus n'a pas de vocabulaire appris. Regrouper des octets en unités plus larges — le rôle du tokenizer subword — est appris à l'intérieur du réseau : le codec se branche après l'embedding des octets, enveloppe un backbone de type Transformer par échelle, et décode à nouveau vers les octets en sortie. Un embedding d'octet et ce codec remplacent donc les tokenizers, embeddings et encodeurs/décodeurs par modalité d'un pipeline multimodal classique. Aucun baseline sans tokenizer ni sans codec n'est encore comparé ; son bénéfice reste à démontrer.
 
-Les embeddings de jeton et de famille sont fusionnés linéairement ; la tête de sortie liée prédit les deux. Le codec (figure ci-dessous) construit $S$ vues avec des tailles de patchs $p_s=\text{stride}^s$. Un mixer bas-rang partagé ($r=\max(8,d/4)$) est suivi, par échelle, d'une convolution groupée à pas (depthwise par défaut), ou en mode `patch` d'un seul `Linear` lié. Chaque échelle passe par son propre backbone ou par un backbone partagé, et un routeur envoie chaque modalité vers un sous-ensemble d'échelles. Les échelles décodées sont concaténées puis fusionnées.
+Les embeddings de jeton et de famille sont fusionnés linéairement ; puis ramenés à une moyenne quadratique unitaire et additionnés à un embedding de position absolue appris ; une tête de sortie aux poids propres (non liée à l'embedding d'entrée) prédit les deux. Le codec (figure ci-dessous) construit $S$ vues avec des tailles de patchs $p_s=\text{stride}^s$. Un mixer bas-rang partagé ($r=\max(8,d/4)$) résiduel comme tous les mixers du codec ($x+\mathrm{mixer}(x)$), est suivi, par échelle, d'une convolution groupée à pas (depthwise par défaut), ou en mode `patch` d'un seul `Linear` lié. Chaque échelle passe par son propre backbone ou par un backbone partagé, et un routeur envoie chaque modalité vers un sous-ensemble d'échelles. Les échelles décodées sont concaténées puis fusionnées.
 
 ![Chaque échelle du codec lit la même entrée corrompue en parallèle](./kairos_codec.png)
 
@@ -117,9 +116,9 @@ Chaque ligne tire $p\sim U(\varepsilon,p_{\max})$ ; les positions sélectionnée
 
 ## 4. Protocole expérimental
 
-Trois échelles sont tenues à part (tableau 2). Les ablations lancent `kairos overfit` sur `configs/ablations/` (`kairos==0.4.1.dev46`, `torch==2.14.0`, CPU) : 16 copies d'une phrase de 440 octets coupée à 128 jetons, lot de 4, 600 pas, $p_{\max}=0{,}3$, sans repondération, fenêtre $w=128$ (globale à l'échelle la plus fine). *Perte min.* est la plus basse perte d'entraînement par pas. Données d'entraînement et d'évaluation coïncident : cela mesure la vitesse de mémorisation. Les graines sont 0, 1, 2 ou plus ; ± est l'écart-type de l'échantillon.
+Trois échelles sont tenues à part (tableau 2). Les ablations lancent `kairos overfit` sur `configs/ablations/` (`torch==2.16.0`, CPU) : 16 copies d'une phrase de 440 octets coupée à 128 jetons, lot de 4, 600 pas, $p_{\max}=0{,}3$, sans repondération, fenêtre $w=128$ (globale à l'échelle la plus fine). *Perte min.* est la plus basse perte d'entraînement par pas. Données d'entraînement et d'évaluation coïncident : cela mesure la vitesse de mémorisation. Les graines sont 0, 1, 2 ou plus ; ± est l'écart-type de l'échantillon.
 
-**Tableau 2 — Les trois échelles.** Les résultats d'ablation ne se transfèrent pas automatiquement à la configuration du notebook (`notebook/kairos_pretraining.py`) ; la cible n'a jamais été instanciée.
+**Tableau 2 — Les trois échelles.** Les résultats d'ablation ne se transfèrent pas automatiquement à la configuration du notebook (`configs/pretrain_real.yaml`) ; la cible n'a jamais été instanciée.
 
 | | Ligne base ablation | Configuration notebook | Cible (dimensionnement seul) |
 |---|---|---|---|
@@ -131,49 +130,74 @@ Trois échelles sont tenues à part (tableau 2). Les ablations lancent `kairos o
 | Feed-forward | dense, I=2048 | 7 routés (k=1) + 1 partagé, I=544 | 32 routés (k=4) |
 | Backbone partagé entre échelles | non | oui | — |
 | Gate mémoire | off | on | — |
-| N_total | 1,98 M | 3,82 M (mesuré) | 200 M |
-| N_act | N_total | 1,31 M (N_total − 2,51 M, équation 2) | 25 M |
+| N_total | 2,26 M | 4,07 M (mesuré) | 200 M |
+| N_act | N_total | 1,56 M (N_total − 2,51 M, équation 2) | 25 M |
 | Données d'entraînement | 16 phrases identiques, 600 pas | vérifications de bonne santé | 30 Md de jetons (budget) |
 
 ## 5. Résultats
 
-Les résultats répondent dans l'ordre à quatre questions : quels choix de conception comptent (§5.1, §5.2), un effet clair peut-il être cru (§5.3), les données réelles peuvent-elles être mémorisées (§5.4), et que se passe-t-il lors d'un premier entraînement multimodal (§5.5).
+Nous quantifions d'abord l'effet des trois corrections, comparons ensuite les choix de conception, examinons la reproductibilité d'un effet observé, puis rapportons les expériences de mémorisation et le pilote sur données multimodales réelles. Sauf mention contraire, les résultats proviennent du modèle corrigé.
 
-### 5.1 Codec et attention
+### 5.1 Effet des corrections d'implémentation
 
-**À retenir : la variante du codec change le plus la vitesse de mémorisation.** Le classement (tableau 3) est le même sur toutes les graines, mais les codecs les plus rapides ont aussi plus de paramètres. `liz2` et SWA seul ne sont pas séparables : `liz2` est inférieur sur trois graines sur cinq. Les balayages à une seule exécution (tableau 4) sont indicatifs seulement : la dispersion entre graines est grande, et les séquences plus longues contiennent plus de copies de la phrase pour s'en déduire par le contexte.
+La version précédente utilisait des mixers de codec sans chemin résiduel, aucun encodage de position absolue et une tête de sortie liée. Le tableau 3 présente une ablation où chaque correction est retirée tour à tour. Ensemble, elles réduisent de 212 à 59 le nombre de pas nécessaires à la mémorisation ; retirer les mixers résiduels ou les positions fait perdre une partie de ce gain. Délier la tête implique un compromis : la mémorisation est plus rapide qu'avec une tête liée (59 pas contre 101), mais la perte sur les passages non vus est plus élevée pour les quatre graines (3,68 contre 3,44). Les résultats rapportés utilisent la tête non liée ; les configurations d'entraînement du dépôt sont depuis revenues à la tête liée.
 
-**Tableau 3 — Les variantes du codec diffèrent le plus, en vitesse et en taille ; 8 canaux par groupe est le compromis utilisé par le notebook (graines 0–4, ou 0–2 pour les deux plus gros ; 600 pas ; `docs/experiments/ablations_codec_attention.md`, §12).**
+**Tableau 3 — Mémoriser plus vite ne veut pas dire mieux prédire un texte non vu (moyenne ± écart-type, quatre graines ; 600 pas sur 16 exemples, et 1 000 pas sur 48 passages avec 24 tenus à part).** Entrée(s) `ablation`, `ablation_unseen`.
+
+| Modèle | Pas jusqu'à une perte ≤ 1 | CE non vue |
+|---|---|---|
+| Avant les corrections | 212 ± 17 | 3,50 ± 0,03 |
+| Les trois corrections | 59 ± 3 | 3,68 ± 0,10 |
+| Sans mixers résiduels | 92 ± 8 | 3,56 ± 0,02 |
+| Sans positions absolues | 141 ± 20 | 3,55 ± 0,02 |
+| Avec tête liée | 101 ± 3 | 3,44 ± 0,03 |
+
+
+### 5.2 Codec et attention
+
+Les variantes du codec diffèrent en vitesse de mémorisation, bien moins qu'avant les corrections. Les codecs patch et convolutifs multi-canaux atteignent une perte de 1 en 40 à 45 pas et le codec depthwise en 59 (tableau 4), contre 86 à 178 et 232 dans la version précédente (l'ablation du tableau 3, une relance séparée de l'ancienne base sur quatre graines, donne 212). Les codecs les plus rapides ont aussi plus de paramètres. `liz2` et SWA seul ne sont pas clairement séparés (59 pas contre 62).
+
+**Tableau 4 — La vitesse sépare les codecs, la perte finale très peu (graines 0–4, ou 0–2 pour les deux plus gros ; 600 pas ). Entrée `tables`.**
 
 | Configuration | Graines | Perte min. (moyenne ± écart-type) | Moyenne des 100 derniers pas | Pas jusqu'à ≤ 1 | Paramètres |
 |---|---|---|---|---|---|
-| `liz2`, codec depthwise (base) | 5 | 0,273 ± 0,309 | 0,387 | 232 | 1,98 M |
-| `vanilla` (SWA seul), codec depthwise | 5 | 0,336 ± 0,177 | 0,607 | 273 | 1,81 M |
-| Codec `conv`, 8 canaux par groupe | 5 | 0,054 ± 0,018 | 0,067 | 178 | 2,50 M |
-| Codec `conv`, dense (64 canaux par groupe) | 3 | 0,024 ± 0,001 | 0,028 | 112 | 8,10 M |
-| Codec `patch` (un `Linear` par échelle) | 3 | 0,017 ± 0,001 | 0,019 | 86 | 4,93 M |
+| `liz2`, codec depthwise (base) | 5 | 0,0069 ± 0,0002 | 0,0080 | 59 | 2,26 M |
+| `vanilla` (SWA seul), codec depthwise | 5 | 0,0072 ± 0,0003 | 0,0085 | 62 | 2,09 M |
+| Codec `conv`, 8 canaux par groupe | 5 | 0,0069 ± 0,0002 | 0,0077 | 45 | 2,78 M |
+| Codec `conv`, dense (64 canaux par groupe) | 3 | 0,0059 ± 0,0002 | 0,0066 | 40 | 8,38 M |
+| Codec `patch` (un `Linear` par échelle) | 3 | 0,0050 ± 0,0003 | 0,0056 | 45 | 5,21 M |
 
-**Tableau 4 — Balayages à une exécution unique, perte min. †300 pas.**
+Les balayages à une exécution (tableau 5) montrent une saturation : la perte minimale est proche de 0,01 pour tous les réglages entraînés 600 pas, et la plupart atteignent une perte de 1 après environ 59 pas. Les écarts les plus nets concernent la taille de lot 1 (95 pas) et les séquences les plus courtes (72 pas). Avec une exécution par réglage, ces balayages ne permettent pas de classement.
 
-| Facteur (configuration de base) | Perte min. par réglage (exécution unique) |
+**Tableau 5 — Balayages à une exécution autour de la base (600 pas ; † 300 pas).** Entrée(s) `sweeps`.
+
+| Facteur | Réglage : pas jusqu'à une perte ≤ 1 (CE de référence) |
 |---|---|
-| Profondeur n_layers (`liz2` base) | 1 : 0,227 ; 2 : 0,843 ; 4 : 0,368 ; 8† : 1,228 |
-| Routage MoE, 7 experts | top-1 : 0,281 ; top-2 : 0,272 |
-| Pliage de la repondération c (régime diffusion, `conv`, 8 canaux par groupe) | c=3 : 0,139 ; c=30 : 0,249 |
-| Taille de bloc AttnRes (4 couches) | 4 : 0,386 ; 8 : 0,386 ; 16 : 0,386 |
-| Échelles du codec S | 2 : 0,430 ; 3 : 0,308 ; 4 : 0,227 |
-| Longueur de séquence (jetons) | 64 : 1,129 ; 128 : 0,227 ; 256 : 0,035 |
-| Taille de lot | 1 : 0,890 ; 4 : 0,227 ; 16 (ensemble entier) : 0,032 |
+| Profondeur (couches) | 1 : 59 (0,094) ; 2 : 59 (0,112) ; 4 : 59 (0,151) ; 8† : 54 (0,101) |
+| Routage MoE, 7 experts | top-1 : 59 (0,113) ; top-2 : 59 (0,123) |
+| Pliage de la repondération c | 3 : 44 (0,062) ; 30 : 44 (0,064) |
+| Taille de bloc AttnRes | 4 : 59 (0,098) ; 8 : 59 (0,098) ; 16 : 59 (0,098) |
+| Échelles du codec S | 2 : 63 (0,095) ; 3 : 59 (0,127) ; 4 : 59 (0,094) |
+| Longueur de séquence (jetons) | 64 : 72 (0,224) ; 128 : 59 (0,094) ; 256 : 50 (0,008) |
+| Taille de lot | 1 : 95 (0,094) ; 4 : 59 (0,094) ; 16 : 47 (0,151) |
 
-### 5.2 Objectif, optimiseur et curriculum
+**Taille de patch.** Un second balayage utilise une seule échelle de codec de taille de patch $P$, une ligne réelle par modalité répétée 16 fois, 600 pas à 10⁻³ et deux graines ; la ligne suivante sert de donnée non vue. La taille de patch a un effet marqué sur la perte d'entraînement (figure, panneau a ; moyennes des 100 derniers pas). Pour le texte, elle est la plus basse à P=3 (0,01) et la plus haute à P=25 (0,17). Pour l'image, elle n'est pas monotone : 0,05 à P=3, 1,68 à P=5, 0,32 à P=9, 0,55 à P=16 et 2,38 à P=25, de façon cohérente sur les deux graines. Les deux meilleures valeurs sont des multiples de la période RGB de trois octets, ce qui suggère un effet d'alignement que cinq tailles ne suffisent pas à établir. La vidéo favorise les petits patchs, le lidar ne montre pas de tendance monotone, et l'audio n'est ajusté à aucune taille (1,4 à 2,0).
 
-**À retenir : changer la manière dont le modèle est entraîné n'apporte aucun gain mesurable en mémorisation.** Le flow matching, deux autres réglages d'optimiseur (AdamW ajusté, Muon) et deux échantillonnages de niveau de bruit ne sont pas séparés de la base sur quatre graines. Sur texte réservé, le flow matching est moins bon. Le curriculum ne montre aucun bénéfice et son absence ne cause aucune instabilité : 0,126 ± 0,102 avec contre 0,140 ± 0,099 sans à 10⁻³, et 0,067 ± 0,099 contre 0,082 ± 0,106 à 8×10⁻³. Une exécution de 12 pas ne peut pas séparer les variantes du gate mémoire. Détails à l'appendice B.
+L'entropie croisée sous masquage complet, p ~ U(0,1), est très supérieure à la perte d'entraînement (panneau b), car l'entraînement ne masque que p ≤ 0,3 ; elle mesure l'extrapolation à une corruption plus forte plutôt que la mémorisation. Sur la ligne non vue, la perte finale reste au-dessus du plancher unigramme pour toutes les tailles (panneau c).
 
-### 5.3 QKV partagé ou séparé : un effet obtenu sur une seule exécution qui s'évanouit
+![Balayage de la taille de patch](./fig_stride_sweep.png)
 
-Désactiver le partage a d'abord relevé la perte min. de 0,227–0,369 à 0,610–0,858. Plus de pas ou des données plus diversifiées referment l'écart, et figer QKV l'inverse (tableau 5). Cinq exécutions semées donnent 0,273 ± 0,309 (partagé) contre 0,179 ± 0,098 (séparé) : pas de réplication. De même, `vanilla` égale `liz2` à 3 000 pas (0,0014 contre 0,0011). Avant de lire une comparaison à très petite échelle, utilisez plusieurs graines, des pas jusqu'au seuil et des contrôles sur le budget de pas et les données.
+**Figure — La taille de patch modifie fortement l'ajustement, pas la généralisation (moyennes des graines ; nombres : valeurs finales).** Entrée(s) `stride`. *(Source : [`fig_stride_sweep.pdf`](./fig_stride_sweep.pdf))*
 
-**Tableau 5 — L'avantage apparent des projections partagées ne survit pas aux contrôles (`docs/experiments/ablations_codec_attention.md`, §7).**
+### 5.3 Objectif, optimiseur et curriculum
+
+Modifier l'objectif d'entraînement ou l'optimiseur n'apporte pas de gain clair en mémorisation. Le flow matching, AdamW ajusté, Muon et deux échantillonnages du niveau de bruit ne sont pas clairement séparés de la base sur quatre graines ; sur texte réservé, le flow matching à marche cubique est moins bon. Retirer le curriculum ne cause aucune instabilité, avec une perte de 0,057 ± 0,048 avec et 0,053 ± 0,065 sans (10⁻³). Détails à l'appendice B.
+
+### 5.4 QKV partagé ou séparé : un effet observé sur une exécution et non reproduit
+
+Une première exécution suggérait que désactiver le partage des projections augmente la perte minimale (de 0,227–0,369 à 0,610–0,858). L'écart se referme avec plus de pas ou des données plus variées, et s'inverse quand QKV est gelé (tableau 6). Avec le modèle corrigé, cinq graines donnent 0,0069 ± 0,0002 (partagé) et 0,0068 ± 0,0002 (séparé), en 59 pas dans les deux cas. Les contrôles du tableau 6 sont antérieurs aux corrections, de même que l'égalité entre `vanilla` et `liz2` à 3 000 pas (0,0014 contre 0,0011). À cette échelle, une comparaison exige plusieurs graines, des pas jusqu'au seuil et des contrôles sur le budget de pas et les données.
+
+**Tableau 6 — L'avantage apparent des projections partagées ne survit pas aux contrôles (avant les corrections  sur `configs/ablations/diverse_*.yaml` et variantes).**
 
 | Test | Partagé | Séparé | Issue |
 |---|---|---|---|
@@ -182,13 +206,13 @@ Désactiver le partage a d'abord relevé la perte min. de 0,227–0,369 à 0,610
 | 63 phrases distinctes, 600 pas | 2,269 | 2,285 | l'écart se referme |
 | QKV gelé après le pas 100 | 0,705 | 0,521 | **l'écart s'inverse** |
 
-### 5.4 Mémorisation multimodale
+### 5.5 Mémorisation multimodale
 
-Le réseau peut-il apprendre par cœur des lignes réelles de chaque modalité, une par une puis ensemble ?
+Nous testons ensuite si des lignes de données réelles peuvent être mémorisées, une par modalité puis plusieurs.
 
-**Données.** `keep-it-simple` (Furfaro, 2026b — 640 646 lignes texte) et `keep-it-simple-multimodal` (Furfaro, 2026c — 6 336 lignes) forment environ 882 737 fenêtres de 1 024 jetons, dont la donnée multimodale représente 0,6 % des jetons. Les facteurs d'échelle par défaut découpent un exemple en plusieurs fenêtres ; d'où les facteurs ajustés (tableau 6).
+**Données.** `keep-it-simple` (Furfaro, 2026b — 640 646 lignes texte) et `keep-it-simple-multimodal` (Furfaro, 2026c — 6 336 lignes) forment environ 882 737 fenêtres de 1 024 jetons, dont la donnée multimodale représente 0,6 % des jetons. Les facteurs d'échelle par défaut découpent un exemple en plusieurs fenêtres ; d'où les facteurs ajustés (tableau 7).
 
-**Tableau 6 — Facteurs ajustés (image 2, vidéo 4, lidar 4, audio 16, contrôle 8) font tenir la plupart des exemples dans une seule fenêtre : jetons par exemple (fenêtres).**
+**Tableau 7 — Facteurs ajustés (image 2, vidéo 4, lidar 4, audio 16, contrôle 8) font tenir la plupart des exemples dans une seule fenêtre : jetons par exemple (fenêtres).**
 
 | Modalité | Lignes | Facteurs d'échelle par défaut | Facteurs ajustés |
 |---|---|---|---|
@@ -199,64 +223,44 @@ Le réseau peut-il apprendre par cœur des lignes réelles de chaque modalité, 
 | Lidar | 216 | 2 412 (3,0) | 605 (1,0) |
 | Contrôle | 1 100 | 1 171 (2,0) | 659 (1,0) |
 
-**Un exemple par modalité.** La configuration du notebook (3,8 M) est entraînée sur une ligne réelle par modalité : 300 pas, lot de 1, taux maximal 8×10⁻³ avec décroissance cosinus, p ∈ (ε, 1], poids 1/p replié à 3. Un *facteur d'échelle* est le sous-échantillonnage du tokenizer, pas une échelle du codec. Aux facteurs ajustés seule la vidéo est mémorisée, le lidar presque (tableau 7). C'est surtout un effet de longueur : chaque facteur recadré au même nombre de jetons, toutes les exécutions mémorisent sauf l'audio au facteur 32 (figure `fig_overfit_heatmap.pdf` ; tableaux 12 à 14). Cette exception réapparaît sur un second recadrage (une graine). Le texte recadré à 300 jetons atteint 0,12.
+**Un exemple par modalité.** La configuration du notebook (4,1 M) est entraînée sur une ligne réelle par modalité : 300 pas, lot de 1, taux maximal 8×10⁻³ avec décroissance cosinus, p ∈ (ε, 1], poids 1/p replié à 3. Un *facteur d'échelle* est le sous-échantillonnage du tokenizer, pas une échelle du codec. Une exécution est mémorisée sous 0,5 nat ou 10 % de sa perte initiale. Aux facteurs ajustés, les six modalités sont mémorisées, avec corruption par octets aléatoires et `<MASK>`, sur deux graines (avant les corrections : la vidéo seule). Sur tous les facteurs à pleine longueur, seuls les exemples les plus longs d'image et d'audio ne sont pas mémorisés (tableau 12). Recadrés à longueur égale, tous les facteurs sont mémorisés, et l'exception de l'audio au facteur 32 disparaît.
 
-Un facteur grossier est plus facile en partie parce qu'il retient moins : sur cet exemple audio, le signal sous-échantillonné a au plus 0,4 dB de rapport signal-sur-bruit, contre 3,4 à 29,8 dB pour le contrôle. Les entropies croisées ne sont donc pas comparables entre facteurs, et ces tests ne sélectionnent pas un facteur.
+Les facteurs grossiers éliminent aussi davantage de signal : sur cet exemple audio, le signal sous-échantillonné a au plus 0,4 dB de rapport signal-sur-bruit, contre 3,4 à 29,8 dB pour le contrôle. Les entropies croisées ne sont donc pas comparables entre facteurs, et ces tests ne sélectionnent pas un facteur.
 
-**Tableau 7 — À pleine longueur seule la vidéo est mémorisée (CE finale, moyenne de deux graines, départ ≈5,67 ; mémorisé : sous 0,5 nat ou 10 % du départ pour les deux corruptions).**
-
-| Modalité | Facteur | Jetons de la modalité | Octet aléatoire | `<MASK>` | Mémorisé |
-|---|---|---|---|---|---|
-| Texte | — | 895 | 1,69 | 1,59 | non |
-| Image | 2 | 786 | 2,16 | 2,12 | non |
-| Audio | 32 | 503 | 2,07 | 1,28 | non |
-| Contrôle | 8 | 514 | 1,69 | 1,26 | non |
-| Lidar | 4 | 605 | 0,81 | 0,58 | presque |
-| Vidéo | 4 | 320 | 0,06 | 0,28 | oui |
-
-![À longueur égale presque tous les facteurs sont mémorisés](./fig_overfit_heatmap.png)
-
-**Figure — À longueur égale (droite) presque tous les facteurs sont mémorisés, contrairement à pleine longueur (gauche). Une graine. Le pic du facteur vidéo 6 au pas 150 est une divergence transitoire.** *(Source : [`fig_overfit_heatmap.pdf`](./fig_overfit_heatmap.pdf))*
-
-**Plus d'exemples.** La mémorisation ralentit quand le nombre de lignes par modalité augmente (figure `fig_memorization_scaling.pdf`, tableau 16). Seule, une ligne descend sous 0,14 ; deux lignes partageant une fenêtre apprennent plus lentement, et quatre fois les pas referment l'écart (tableau 8). Le nombre de lignes et celui des modalités ne sont pas encore séparés.
+**Plus d'exemples.** La mémorisation ralentit quand le nombre de lignes par modalité augmente (figure `fig_memorization_scaling.pdf`, tableau 8). Pour une ou deux lignes les tests saturent : deux lignes texte, ou une ligne texte et une ligne image, partageant une fenêtre descendent sous 0,001 en 300 pas sur trois graines, comme une ligne seule. L'ancien ralentissement dû au partage d'une fenêtre a disparu.
 
 ![Plus de lignes par modalité : mémorisation plus lente](./fig_memorization_scaling.png)
 
-**Figure — Plus de lignes par modalité signifie une mémorisation plus lente à passes égales (une graine ; pointillés : $\ln 290$).** *(Source : [`fig_memorization_scaling.pdf`](./fig_memorization_scaling.pdf))*
+**Figure — Plus de lignes par modalité signifie une mémorisation plus lente à passes égales (une graine ; pointillés : $\ln 290$).** Entrée(s) `memscale`. *(Source : [`fig_memorization_scaling.pdf`](./fig_memorization_scaling.pdf))*
 
-**Tableau 8 — Le partage d'une fenêtre ralentit la mémorisation, et davantage de passes la rattrapent (environ 128 jetons par ligne, lot de 1).**
+**Tableau 8 — CE d'entraînement après environ 300 passes, par nombre de lignes par modalité.**
 
-| Cas | Pas | Graines | CE d'entraînement : moyenne (étendue) |
-|---|---|---|---|
-| Texte seul | 300 | 3 | 0,003 (0,002–0,005) |
-| Image seule (facteur 2) | 300 | 3 | 0,044 (0,007–0,076) |
-| Audio seul (facteur 16) | 300 | 3 | 0,028 (0,005–0,062) |
-| Audio seul (facteur 32) | 300 | 3 | 0,081 (0,003–0,135) |
-| Deux lignes texte (texte) | 300 | 3 | 0,300 (0,163–0,560) |
-| Texte + image (texte) | 300 | 3 | 0,393 (0,149–0,516) |
-| Texte + image (image) | 300 | 3 | 0,068 (0,058–0,077) |
-| Texte + image, passes ×4 (texte) | 1200 | 3 | 0,005 (0,001–0,013) |
-| Texte + image, passes ×4 (image) | 1200 | 3 | 0,031 (0,001–0,064) |
+| Lignes | Fenêtres | Toutes | Texte | Image | Vidéo | Audio |
+|---|---|---|---|---|---|---|
+| 1 | 2 | 0,002 | 0,003 | 0,001 | 0,003 | 0,001 |
+| 2 | 3 | 0,042 | 0,018 | 0,001 | 0,025 | 0,007 |
+| 4 | 5 | 0,151 | 0,154 | 0,012 | 0,072 | 0,005 |
+| 8 | 11 | 0,429 | 0,422 | 0,448 | 0,071 | 0,086 |
 
-### 5.5 Pilote d'entraînement multimodal
+### 5.6 Pilote d'entraînement multimodal
 
-Le pilote prépare l'entraînement sur les jeux complets : la perte bouge-t-elle sur des lignes non vues, quel planning et quel budget doivent être utilisés pour l'exécution complète ? Un premier démarrage de 30 pas ne valide pas un taux d'apprentissage (tableau 15).
+Le pilote renseigne la configuration de l'entraînement sur les jeux complets : comportement de la perte sur des lignes non vues, planning et budget de pas. Un démarrage d'environ 30 pas ne suffit pas à choisir un taux d'apprentissage (tableau 13).
 
-**Courbes d'apprentissage.** Après 400 pas sur 8 lignes par modalité, les lignes non vues restent près du niveau unigramme (tableau 9 ci-dessous). Seule l'image bat le plancher des fenêtres d'entraînement, et seulement de 0,09 nats face à un plancher ajusté sur 200 lignes. La vidéo passe sous le plancher uniquement sur les lignes d'entraînement, compatible avec la mémorisation.
+**Courbes d'apprentissage.** Après 400 pas sur 8 lignes par modalité, le modèle corrigé ajuste mieux les lignes d'entraînement qu'avant (de 4,14 à 3,88) et prédit moins bien les lignes non vues (de 4,30 à 4,98, tableau 9). Aucune modalité ne descend sous son plancher unigramme sur les lignes non vues. La perte du contrôle dépasse celle d'une prédiction uniforme ($\ln 290\approx5{,}67$), y compris à l'entraînement ; la cause n'a pas été identifiée. Vu la petite échelle du pilote et l'absence d'ablation par correction sur données réelles, aucune attribution causale n'est faite.
 
-**Tableau 9 — Pas de généralisation claire (« No clear generalization ») : CE au pas 400, moyenne (étendue) sur trois graines, face aux planchers unigramme.**
+**Tableau 9 — Pas de généralisation : CE au pas 400, moyenne (étendue) sur trois graines, face aux planchers unigramme.** Entrée(s) `curves`.
 
 | Modalité | CE entraînement | CE non vues | Plancher | Plancher, 200 lignes |
 |---|---|---|---|---|
-| Toutes | 4,14 (4,12–4,17) | 4,30 (4,24–4,35) | — | — |
-| Texte | 3,50 (3,46–3,52) | 3,48 (3,46–3,50) | 3,47 | 3,25 |
-| Image | 5,35 (5,33–5,36) | 4,99 (4,72–5,13) | 5,41 | 5,08 |
-| Vidéo | 4,83 (4,82–4,84) | 5,44 (5,43–5,47) | 5,33 | 5,30 |
-| Audio | 4,51 (4,48–4,57) | 4,60 (4,53–4,68) | 4,40 | 4,43 |
-| Lidar | 2,91 (2,90–2,93) | 2,99 (2,98–3,01) | 2,91 | 2,88 |
-| Contrôle | 5,62 (5,60–5,63) | 5,64 (5,63–5,65) | 5,55 | 5,51 |
+| Toutes | 3,88 (3,77–3,99) | 4,98 (4,91–5,02) | — | — |
+| Texte | 2,99 (2,95–3,01) | 3,93 (3,90–3,96) | 3,46 | 3,25 |
+| Image | 4,62 (4,54–4,69) | 5,46 (5,38–5,53) | 5,40 | 5,08 |
+| Vidéo | 4,85 (4,68–5,07) | 5,71 (5,54–5,99) | 5,33 | 5,30 |
+| Audio | 3,74 (3,71–3,76) | 4,66 (4,60–4,71) | 4,41 | 4,43 |
+| Lidar | 2,97 (2,66–3,30) | 3,40 (3,18–3,66) | 2,91 | 2,88 |
+| Contrôle | 6,59 (6,04–6,93) | 7,83 (7,65–8,03) | 5,55 | 5,51 |
 
-**Pilotes GPU.** Deux exécutions de 1 764 pas sur une RTX 5060 Ti (lot de 32, une graine chacune) comparent la diffusion pure au curriculum (figure `fig_pilots`). La diffusion pure finit plus bas en CE tenu à part (3,97 contre 4,19), principalement via l'image ; donc l'exécution complète n'utilise que de la diffusion (`configs/pretrain_full.yaml`). À environ 1,2 s par pas, une epoch (27 582 pas) prend environ neuf heures.
+**Pilotes GPU (avant les corrections).** Deux exécutions de 1 764 pas sur une RTX 5060 Ti (lot de 32, une graine chacune) comparent la diffusion pure au curriculum (figure `fig_pilots`). La diffusion pure finit plus bas en CE tenu à part (3,97 contre 4,19), principalement via l'image ; donc l'exécution complète est configurée en diffusion seule (`configs/pretrain_full.yaml`). À environ 1,2 s par pas, une epoch (27 582 pas) prend environ neuf heures. Ces exécutions n'ont pas été refaites avec le modèle corrigé, et le pré-entraînement sur les jeux complets n'est pas terminé ; ses résultats ne figurent pas dans cette version.
 
 ![Perte d'entraînement du pilote](./fig_pilot_train_loss.png)
 
@@ -264,9 +268,9 @@ Le pilote prépare l'entraînement sur les jeux complets : la perte bouge-t-elle
 
 ![CE tenue à part par modalité](./fig_pilot_modality_ce.png)
 
-**Figure — Le curriculum n'apporte aucun bénéfice et coûte environ un nat sur l'image. Haut : perte d'entraînement et d'évaluation (dépendante de l'étape pour le curriculum). Bas : CE tenue à part par modalité.** *(Sources : [`fig_pilot_train_loss.pdf`](./fig_pilot_train_loss.pdf), [`fig_pilot_eval.pdf`](./fig_pilot_eval.pdf), [`fig_pilot_modality_ce.pdf`](./fig_pilot_modality_ce.pdf))*
+**Figure — Avant les corrections, le curriculum n'apportait aucun bénéfice et coûtait environ un nat sur l'image. Haut : perte d'entraînement et d'évaluation (dépendante de l'étape pour le curriculum). Bas : CE tenue à part par modalité.** *(Sources : [`fig_pilot_train_loss.pdf`](./fig_pilot_train_loss.pdf), [`fig_pilot_eval.pdf`](./fig_pilot_eval.pdf), [`fig_pilot_modality_ce.pdf`](./fig_pilot_modality_ce.pdf))*
 
-**Facteurs d'échelle.** Dans une grille à longueur égale de 50 pas, chaque gain sur le plancher unigramme est négatif ; aucun facteur ne peut donc encore être choisi (tableau 17).
+**Facteurs d'échelle.** Dans une grille à longueur égale de 50 pas, seul le lidar dépasse le plancher unigramme sur les lignes non vues (de 0,04 à 0,19 nat, une graine) ; les autres modalités surapprennent, et aucun facteur ne peut encore être retenu (tableau 14 et figure de l'appendice C).
 
 ## 6. Discussion
 
@@ -274,21 +278,21 @@ Le pilote prépare l'entraînement sur les jeux complets : la perte bouge-t-elle
 
 Équation (3) — $T_{\min} = \dfrac{N_{\text{total}}}{N_{\text{act}}}\,\mathcal{I}^{\ast}$.
 
-Avec les chiffres des fournisseurs (NVIDIA, 2018 ; NVIDIA, 2020 ; NVIDIA, 2022), cela donne $T_{\min}\approx$ 1,6 k–2,4 k jetons (T4, A100, H100) contre 200–300 pour un modèle dense : la sparsité n'est pas gratuite sur du matériel limité en mémoire. Seul le trafic de poids est compté (`scripts/experiments/roofline.py`).
+Avec les chiffres des fournisseurs (NVIDIA, 2018 ; NVIDIA, 2020 ; NVIDIA, 2022), cela donne $T_{\min}\approx$ 1,6 k–2,4 k jetons (T4, A100, H100) contre 200–300 pour un modèle dense : la sparsité n'est pas gratuite sur du matériel limité en mémoire. Seul le trafic de poids est compté.
 
-**Vers un modèle fondationnel.** Aucun résultat ici ne soutient la généralisation. L'hypothèse est que le débruitage augmente les données par de nombreuses corruptions : les modèles de langage à diffusion peuvent mieux exploiter du texte répété que les autorégressifs (Prabhudesai et al., 2025 ; Ni et al., 2025), même si la cause peut être le masquage aléatoire lui-même (Gao et al., 2025). Ces résultats concernent du texte à plus grande échelle.
+**Vers un modèle fondationnel.** Aucun résultat ici ne soutient la généralisation, et les corrections qui accélèrent la mémorisation ne l'apportent pas. L'hypothèse est que le débruitage augmente les données par de nombreuses corruptions : les modèles de langage à diffusion peuvent mieux exploiter du texte répété que les autorégressifs (Prabhudesai et al., 2025 ; Ni et al., 2025), même si la cause peut être le masquage aléatoire lui-même (Gao et al., 2025). Ces résultats concernent du texte à plus grande échelle.
 
-**Limitations.** Le bénéfice du codec sur un tokenizer ou sans codec n'est pas mesuré. Modèles minuscules ; mémorisation sur une phrase ou quelques lignes ; balayages à une seule exécution ; une graine pour les grilles d'échelles et les pilotes GPU ; métrique fondée sur le minimum d'une perte bruitée ; exécutions QKV et balayages précoces non reproductibles au bit ; aucun modèle baseline.
+**Limitations.** Le bénéfice du codec sur un tokenizer ou sans codec n'est pas mesuré. Modèles minuscules ; mémorisation sur une phrase ou quelques lignes ; balayages à une seule exécution ; une graine pour les grilles d'échelles et les pilotes GPU ; métrique fondée sur le minimum d'une perte bruitée ; exécutions QKV et balayages précoces non reproductibles au bit ; aucun modèle baseline. Les tests de mémorisation montrent chaque phrase ou ligne à un seul alignement ; ils ne distinguent donc pas la reconnaissance du contenu du rappel de ce qui se trouve à chaque position.
 
-**Travaux futurs.** (i) Une exécution complète de pré-entraînement avec perte tenue à part par modalité face à des baselines triviaux ; (ii) une comparaison en bits par octet avec Pythia-14M (Biderman et al., 2023) et un modèle autorégressif sur les mêmes données, rapportant paramètres totaux, actifs et non-embedding ; (iii) des balayages semés et un contrôle du curriculum sur données diverses ; (iv) un débit mesuré en fonction de la taille du micro-lot pour tester l'équation (3) ; (v) l'exploration par étapes de `make explore`.
+**Travaux futurs.** (i) terminer le pré-entraînement, avec perte tenue à part par modalité face à des baselines triviaux, et trancher entre tête liée et non liée sur données réelles ; (ii) une comparaison en bits par octet avec Pythia-14M (Biderman et al., 2023) et un modèle autorégressif sur les mêmes données, rapportant paramètres totaux, actifs et non-embedding ; (iii) des balayages semés et un contrôle du curriculum sur données diverses ; (iv) un débit mesuré en fonction de la taille du micro-lot pour tester l'équation (3) ; (v) l'exploration par étapes des autres réglages d'entraînement.
 
 ## 7. Conclusion
 
-Lire des octets à plusieurs niveaux de zoom est praticable : Kairos optimise à très petite échelle et peut mémoriser des exemples courts de chaque modalité. La longueur d'exemple compte plus que le facteur d'échelle dans ces tests. Le pilote ne montre aucune généralisation claire, et le seul effet architectural marquant n'a pas été répliqué. L'étape suivante est une exécution complète de pré-entraînement avec baselines.
+Un codec lisant les octets à plusieurs tailles de patchs, placé autour de backbones parallèles, peut être optimisé à très petite échelle. Avec les trois corrections, des exemples courts de chaque modalité sont mémorisés assez vite pour saturer les tests, ce qui établit seulement que le modèle est entraînable. Le pilote ne montre aucune généralisation, et la mémorisation plus rapide s'accompagne d'une perte plus élevée sur données non vues. L'étape suivante est de terminer le pré-entraînement et de le comparer à des baselines.
 
 ## Code et reproductibilité
 
-Le code, les configurations et les logs sont dans le dépôt. Ablations : `kairos overfit configs/ablations/<nom>.yaml --steps 600 --mask-p-max 0.3 --no-mask-reweight --seed <n>`. Tests d'un exemple : `make overfit`, `make heatmaps`, `make overfit-report`. Pilote : `scripts/experiments/` (`run_lr_seeds.sh`, `run_curve_seeds.sh`, `modality_scale_grid.py`, `memorization_scaling.py`, `memorization_isolation.py`) ; plans dans `pilot_plans.py` ; voir `docs/TRAINING.md`. Résultats dans `docs/experiments/results/`.
+Le code, les configurations et les logs sont dans le dépôt. Chaque expérience est déclarée comme une entrée de `configs/paper_v3.yaml`, citée dans les légendes ; les autres entrées sont `curriculum`, `optimizers`, `overfit_modality`, `overfit_text_crop` et `memiso`. Chaque entrée fixe les réglages du modèle, le protocole et les graines, et se lance avec le moteur de grille du dépôt. Le fichier a été écrit après les runs pour consigner leurs réglages ; les pilotes GPU utilisent `configs/pretrain_full.yaml`. Résultats dans `docs/experiments/results/` ; ceux de la version précédente dans `docs/experiments/v2/`.
 
 ---
 
@@ -297,12 +301,12 @@ Le code, les configurations et les logs sont dans le dépôt. Ablations : `kairo
 Codec (algorithme 2), agrégation résiduelle (algorithme 3), gate mémoire (algorithme 4) et pas d'entraînement (algorithme 5).
 
 **Algorithme 2 — PyramidalCodec, mode « conv » : encoder, backbone par échelle, décoder.** Entrée : $x\in\mathbb{R}^{B\times L\times d}$ ; tailles de patchs $p_1,\ldots,p_S$ ; backbones $f_1,\ldots,f_S$.
-1. $h \leftarrow \mathrm{Mixer}_{\mathrm{pre}}(x)$ *(mélange de canaux partagé, calculé une fois)*
+1. $h \leftarrow x+\mathrm{Mixer}_{\mathrm{pre}}(x)$ *(mélange de canaux partagé, calculé une fois)*
 2. Pour $s=1$ à $S$ :
    - $h_s \leftarrow \mathrm{GroupedConv1d}(\mathrm{PadToMultiple}(h, p_s);\ \mathrm{kernel}=\mathrm{stride}=p_s)$
-   - $z_s \leftarrow \mathrm{Mixer}_s(h_s)$ *($\lceil L/p_s\rceil$ positions)*
+   - $z_s \leftarrow h_s+\mathrm{Mixer}_s(h_s)$ *($\lceil L/p_s\rceil$ positions)*
    - $\tilde z_s \leftarrow f_s(z_s)$ *(positions actives seules, choisies par le routeur d'échelles)*
-   - $u_s \leftarrow \mathrm{Trim}_L(\mathrm{Mixer}'_s(\mathrm{ConvTranspose1d}(\tilde z_s)))$
+   - $v_s \leftarrow \mathrm{ConvTranspose1d}(\tilde z_s)$ ; $u_s \leftarrow \mathrm{Trim}_L(v_s+\mathrm{Mixer}'_s(v_s))$
 3. Retourner $\mathrm{Linear}_{Sd\to d}(\mathrm{RMSNorm}(\mathrm{concat}(u_1,\ldots,u_S)))$
 
 **Algorithme 3 — Avant-propagation Block-AttnRes (backbone).** Entrée : embedding $x_0$ ; couches $f_1,\dots,f_L$ ; taille de bloc $S$ ; poids appris $w_i\in\mathbb{R}^d$ par agrégateur.
@@ -335,105 +339,84 @@ Codec (algorithme 2), agrégation résiduelle (algorithme 3), gate mémoire (alg
 
 Protocole : 1 800 pas sur une phrase, quatre graines appariées, taux d'apprentissage 10⁻³ et 8×10⁻³, comparés sur une entropie croisée simple commune.
 
-**Flow matching** (non pondéré, marche linéaire ou cubique) n'est pas séparé du contrôle pondéré par 1/p sur données mémorisées : différences appariées de −0,008 ± 0,065 et +0,005 ± 0,085 à 10⁻³, −0,009 ± 0,072 et −0,048 ± 0,091 à 8×10⁻³. Sur 24 passages tenus à part (48 d'entraînement, 1 000 pas), les deux bras sont moins bons sur toutes les graines : +0,032 ± 0,009 et +0,077 ± 0,010, puis +0,084 ± 0,019 et +0,214 ± 0,123. À 8×10⁻³ leur CE d'entraînement sur cette tâche est plus basse (−0,086 ± 0,057 ; −0,161 ± 0,144), et toutes les valeurs tenues à part dépassent une référence unigramme indicative (3,446 nats). L'échantillonneur à borne d'entropie bat l'échantillonneur d'Euler du flow matching à 10⁻³ ; les deux saturent à 8×10⁻³. La cause n'est pas isolée.
+**Flow matching** (non pondéré, marche linéaire ou cubique) n'est pas séparé du contrôle pondéré par 1/p sur données mémorisées : différences appariées de −0,040 ± 0,067 et −0,017 ± 0,053. Sur 24 passages tenus à part (48 d'entraînement, 1 000 pas), la marche linéaire égale le contrôle (+0,007 ± 0,024) et la cubique est moins bonne sur toutes les graines (+0,275 ± 0,038). Toutes les valeurs tenues à part dépassent une référence unigramme indicative (3,446 nats). Seul le taux 10⁻³ a été relancé.
 
-**Tableau 10 (annexe B) — Le flow matching n'apporte aucun gain et élargit l'écart tenu à part (moyenne ± écart-type, quatre graines ; `docs/experiments/ablations_codec_attention.md`, §11).**
+**Tableau 10 (annexe B) — Le flow matching n'apporte aucun gain clair (moyenne ± écart-type, quatre graines, taux 10⁻³).** Entrée(s) `flow`, `heldout`.
 
-| Bras | Sous-ensemble mémorisé : 10⁻³ | Sous-ensemble mémorisé : 8×10⁻³ | Passages tenus à part : 10⁻³ | Passages tenus à part : 8×10⁻³ |
-|---|---|---|---|---|
-| Pondéré 1/p (contrôle) | 0,140 ± 0,099 | 0,082 ± 0,106 | 3,494 ± 0,026 | 3,591 ± 0,045 |
-| Flow matching, marche linéaire | 0,132 ± 0,137 | 0,073 ± 0,052 | 3,526 ± 0,025 | 3,675 ± 0,064 |
-| Flow matching, marche cubique | 0,145 ± 0,078 | 0,034 ± 0,027 | 3,571 ± 0,030 | 3,805 ± 0,079 |
+| Bras | Sous-ensemble mémorisé | Passages tenus à part |
+|---|---|---|
+| Pondéré 1/p (contrôle) | 0,053 ± 0,065 | 3,685 ± 0,102 |
+| Flow matching, marche linéaire | 0,012 ± 0,017 | 3,691 ± 0,083 |
+| Flow matching, marche cubique | 0,036 ± 0,029 | 3,959 ± 0,113 |
 
-**Optimiseur et échantillonnage de bruit.** À 8×10⁻³, retenu pour les trois optimiseurs par un balayage à deux graines, aucun bras n'est séparé d'AdamW.
+**Optimiseur et échantillonnage de bruit.** Un balayage à deux graines retient 8×10⁻³ pour AdamW et Muon, et 3,2×10⁻², le bord de la grille, pour AdamW ajusté. Ce dernier finit plus bas sur les quatre graines d'environ un écart-type ; nous ne le jugeons pas concluant.
 
-**Tableau 11 (annexe B) — Chaque différence appariée est plus petite que son écart-type (1 800 pas ; `docs/experiments/training_algorithms.md`).**
+**Tableau 11 (annexe B) — Aucun réglage n'est clairement meilleur (1 800 pas).** Entrée(s) `optimizers_final`.
 
 | Bras | Graines | CE de référence (moyenne ± écart-type) | Différence appariée à AdamW |
 |---|---|---|---|
-| AdamW | 4 | 0,082 ± 0,106 | — |
-| AdamW (betas 0,9/0,95, decay 0,1, warmup) | 4 | 0,052 ± 0,065 | −0,030 ± 0,105 (inférieur sur 3/4) |
-| Muon sur les matrices du backbone | 4 | 0,052 ± 0,050 | −0,030 ± 0,061 (inférieur sur 3/4) |
-| t stratifié | 4 | 0,069 ± 0,045 | −0,013 ± 0,112 (inférieur sur 2/4) |
-| t antithétique | 4 | 0,136 ± 0,124 | +0,054 ± 0,159 (inférieur sur 2/4) |
+| AdamW | 4 | 0,079 ± 0,053 | — |
+| AdamW (betas 0,9/0,95, decay 0,1, warmup) | 4 | 0,024 ± 0,038 | −0,055 ± 0,052 (inférieur sur 4/4) |
+| Muon sur les matrices du backbone | 4 | 0,067 ± 0,071 | −0,013 ± 0,060 (inférieur sur 3/4) |
+| t stratifié | 4 | 0,053 ± 0,046 | −0,026 ± 0,054 (inférieur sur 2/4) |
+| t antithétique | 4 | 0,068 ± 0,047 | −0,011 ± 0,082 (inférieur sur 2/4) |
 
 ## Appendice C — Résultats détaillés
 
-**Tableau 12 (annexe C) — Un exemple par facteur d'échelle à pleine longueur (octets aléatoires, une graine, 300 pas) ; gras : mémorisé. La longueur croît quand le facteur se raffine.**
+**Tableau 12 (annexe C) — Un exemple par facteur d'échelle à pleine longueur (octets aléatoires, une graine, 300 pas) ; gras : mémorisé. 0,00 : sous 0,005.**
 
 | Modalité | Facteur : CE finale | | | | | |
 |---|---|---|---|---|---|---|
-| Image | 1 : 4,26 | 2 : 2,05 | 3 : 1,10 | **4 : 0,02** | **6 : 0,01** | |
-| Vidéo | 2 : 2,66 | **3 : 0,50** | **4 : 0,03** | **6 : 0,01** | **8 : 0,01** | |
-| Lidar | 1 : 1,74 | 2 : 1,79 | 4 : 0,71 | **8 : 0,07** | | |
-| Audio | 8 : 3,83 | 16 : 2,97 | 32 : 1,94 | **64 : 0,03** | | |
-| Contrôle | 2 : 4,06 | 4 : 3,05 | 8 : 1,52 | 16 : 1,61 | **32 : 0,09** | **64 : 0,01** |
+| Image | 1 : 1,32 | **2 : 0,00** | **3 : 0,00** | **4 : 0,00** | **6 : 0,00** | |
+| Vidéo | **2 : 0,00** | **3 : 0,00** | **4 : 0,00** | **6 : 0,00** | **8 : 0,00** | |
+| Lidar | **1 : 0,11** | **2 : 0,46** | **4 : 0,00** | **8 : 0,00** | | |
+| Audio | 8 : 2,18 | **16 : 0,00** | **32 : 0,00** | **64 : 0,00** | | |
+| Contrôle | **2 : 0,42** | **4 : 0,30** | **8 : 0,00** | **16 : 0,00** | **32 : 0,00** | **64 : 0,00** |
 
-**Tableau 13 (annexe C) — Même chose, recadrée à longueur égale : seul l'audio au facteur 32 échoue.** *(Sans étiquette LaTeX dans le source ; numérotation donnée ici.)*
+![À longueur égale presque tous les facteurs sont mémorisés](./fig_overfit_heatmap.png)
 
-| Modalité | Jetons | Facteur : CE finale (longueur égale) | | | | | |
-|---|---|---|---|---|---|---|---|
-| Image | 116 | 1 : 0,01 | 2 : 0,01 | 3 : 0,01 | 4 : 0,05 | 6 : 0,01 | |
-| Vidéo | 64–95 | 2 : 0,01 | 3 : 0,01 | 4 : 0,01 | 6 : 0,01 | 8 : 0,01 | |
-| Lidar | 308–316 | 1 : 0,02 | 2 : 0,05 | 4 : 0,33 | 8 : 0,07 | | |
-| Audio | 253–257 | 8 : 0,56 | 16 : 0,30 | **32 : 2,25** | 64 : 0,04 | | |
-| Contrôle | 66–70 | 2 : 0,01 | 4 : 0,02 | 8 : 0,01 | 16 : 0,01 | 32 : 0,02 | 64 : 0,01 |
+**Figure — La longueur de l'exemple limite la mémorisation : à pleine longueur (a) les plus longs ne sont pas ajustés ; à longueur égale (b) tous les facteurs le sont. Une graine, octets aléatoires.** Entrée(s) `overfit_scale`, `overfit_equal`. *(Source : [`fig_overfit_heatmap.pdf`](./fig_overfit_heatmap.pdf))*
 
-**Tableau 14 (annexe C) — Pas jusqu'à la moitié / au dixième de la CE initiale à longueur égale (résolution de 30 pas ; « -- » : non atteint).** *(Contenu du fichier `tables/overfit_speed.tex`.)*
-
-| Modalité | Facteur : pas jusqu'à 1/2 / pas jusqu'à 1/10 de la CE de départ (longueur égale) | | | | | |
-|---|---|---|---|---|---|---|
-| Image | 1 : 60/120 | 2 : 60/90 | 3 : 30/90 | 4 : 60/120 | 6 : 60/90 | |
-| Vidéo | 2 : 60/60 | 3 : 60/90 | 4 : 60/90 | 6 : 30/60 | 8 : 60/90 | |
-| Lidar | 1 : 30/150 | 2 : 30/150 | 4 : 30/180 | 8 : 30/210 | | |
-| Audio | 8 : 60/270 | 16 : 60/150 | 32 : 60/-- | 64 : 60/90 | | |
-| Contrôle | 2 : 60/60 | 4 : 60/90 | 8 : 60/60 | 16 : 60/60 | 32 : 60/90 | 64 : 60/60 |
-
-**Tableau 15 (annexe C) — Démarrage bref sur lignes réelles (33 pas, deux graines) : CE tenue à part, moyenne (écart entre graines), et CE d'entraînement.** *(Aussi cité en §5.5.)*
+**Tableau 13 (annexe C) — Démarrage bref sur lignes réelles (33 pas, deux graines) : CE tenue à part, moyenne (écart entre graines), et CE d'entraînement.** Entrée(s) `lr_seeds`. *(Aussi cité en §5.6.)*
 
 | Taux d'apprentissage | CE tenue à part : moyenne (écart) | texte | image | vidéo | audio | lidar | contrôle |
 |---|---|---|---|---|---|---|---|
-| 0,001 | 5,17 (0,05) | 4,87 | 5,54 | 5,49 | 5,25 | 4,97 | 5,74 |
-| 0,003 | 4,72 (0,02) | 4,14 | 5,51 | 5,39 | 4,91 | 4,33 | 6,00 |
-| 0,008 | 4,49 (0,05) | 3,80 | 5,58 | 5,39 | 4,69 | 3,49 | 6,28 |
+| 0,001 | 5,02 (0,00) | 4,56 | 5,68 | 5,60 | 5,37 | 4,46 | 5,86 |
+| 0,003 | 4,84 (0,16) | 3,86 | 5,94 | 5,83 | 5,48 | 4,64 | 6,35 |
+| 0,008 | 4,91 (0,07) | 3,63 | 6,30 | 6,04 | 5,38 | 5,35 | 7,08 |
 
-**Tableau 16 (annexe C) — CE d'entraînement après environ 300 passes, par lignes par modalité.** *(Aussi cité en §5.4.)*
-
-| Lignes | Fenêtres | Toutes | Texte | Image | Vidéo | Audio |
-|---|---|---|---|---|---|---|
-| 1 | 2 | 0,61 | 0,58 | 1,13 | 0,12 | 1,31 |
-| 2 | 3 | 1,63 | 1,54 | 1,97 | 0,74 | 2,52 |
-| 4 | 5 | 2,87 | 2,59 | 3,78 | 1,87 | 3,63 |
-| 8 | 11 | 3,80 | 3,52 | 5,13 | 3,99 | 4,53 |
-
-**Tableau 17 (annexe C) — Tous les gains sont négatifs après 50 pas (longueur égale, une graine ; plancher ajusté sur les jetons d'entraînement ou sur au plus 200 autres lignes).** *(Aussi cité en §5.5.)*
+**Tableau 14 (annexe C) — Seul le lidar dépasse le plancher après 50 pas (longueur égale, une graine ; plancher ajusté sur les jetons d'entraînement ou sur au plus 200 autres lignes).** *(Aussi cité en §5.6.)*
 
 | Modalité | Facteur | Jetons/ligne | CE pas 50 : entraînement | CE pas 50 : non vues | Plancher : entraînement | Plancher : 200 lignes | Gain : entraînement | Gain : 200 lignes |
 |---|---|---|---|---|---|---|---|---|
-| Image | 1 | 116 | 4,86 | 6,17 | 5,68 | 5,48 | −0,49 | −0,69 |
-| Image | 2 | 116 | 4,84 | 5,87 | 5,53 | 5,46 | −0,34 | −0,41 |
-| Image | 3 | 116 | 4,76 | 6,01 | 5,54 | 5,47 | −0,47 | −0,54 |
-| Image | 4 | 116 | 4,73 | 6,09 | 5,55 | 5,41 | −0,54 | −0,68 |
-| Image | 6 | 116 | 5,11 | 6,34 | 5,63 | 5,41 | −0,72 | −0,93 |
-| Vidéo | 2 | 62 | 3,98 | 6,16 | 5,00 | 4,74 | −1,17 | −1,42 |
-| Vidéo | 3 | 62 | 4,20 | 6,19 | 5,11 | 4,83 | −1,08 | −1,36 |
-| Vidéo | 4 | 62 | 4,39 | 6,19 | 5,27 | 5,10 | −0,92 | −1,09 |
-| Vidéo | 6 | 62 | 4,31 | 6,13 | 5,29 | 5,20 | −0,84 | −0,93 |
-| Vidéo | 8 | 62 | 4,41 | 6,40 | 5,28 | 5,18 | −1,12 | −1,22 |
-| Lidar | 1 | 308 | 2,46 | 2,72 | 2,71 | 2,65 | −0,01 | −0,07 |
-| Lidar | 2 | 316 | 2,53 | 2,83 | 2,76 | 2,69 | −0,07 | −0,13 |
-| Lidar | 4 | 316 | 2,66 | 2,91 | 2,86 | 2,80 | −0,05 | −0,11 |
-| Lidar | 8 | 308 | 2,77 | 3,01 | 2,98 | 2,92 | −0,03 | −0,09 |
-| Audio | 8 | 257 | 4,29 | 5,02 | 4,88 | 4,74 | −0,14 | −0,28 |
-| Audio | 16 | 257 | 4,10 | 4,75 | 4,69 | 4,59 | −0,06 | −0,16 |
-| Audio | 32 | 255 | 3,96 | 4,62 | 4,48 | 4,41 | −0,14 | −0,22 |
-| Audio | 64 | 253 | 3,87 | 4,45 | 4,38 | 4,30 | −0,07 | −0,15 |
-| Contrôle | 2 | 70 | 4,83 | 6,38 | 5,74 | 5,54 | −0,65 | −0,85 |
-| Contrôle | 4 | 70 | 4,74 | 6,48 | 5,72 | 5,52 | −0,76 | −0,96 |
-| Contrôle | 8 | 70 | 4,75 | 6,45 | 5,71 | 5,52 | −0,74 | −0,93 |
-| Contrôle | 16 | 70 | 4,85 | 6,18 | 5,66 | 5,51 | −0,52 | −0,67 |
-| Contrôle | 32 | 70 | 4,94 | 6,16 | 5,63 | 5,52 | −0,53 | −0,64 |
-| Contrôle | 64 | 66 | 4,92 | 6,38 | 5,70 | 5,49 | −0,69 | −0,89 |
+| Image | 1 | 116 | 1,73 | 7,00 | 5,68 | 5,48 | −1,32 | −1,52 |
+| Image | 2 | 116 | 1,69 | 6,87 | 5,53 | 5,46 | −1,33 | −1,41 |
+| Image | 3 | 116 | 1,62 | 6,93 | 5,54 | 5,47 | −1,40 | −1,47 |
+| Image | 4 | 116 | 1,60 | 6,96 | 5,55 | 5,41 | −1,41 | −1,55 |
+| Image | 6 | 116 | 1,76 | 7,12 | 5,63 | 5,41 | −1,49 | −1,71 |
+| Vidéo | 2 | 62 | 0,81 | 6,70 | 5,00 | 4,74 | −1,70 | −1,96 |
+| Vidéo | 3 | 62 | 0,98 | 6,68 | 5,11 | 4,83 | −1,57 | −1,85 |
+| Vidéo | 4 | 62 | 0,99 | 6,55 | 5,27 | 5,10 | −1,28 | −1,45 |
+| Vidéo | 6 | 62 | 0,91 | 6,81 | 5,29 | 5,20 | −1,52 | −1,61 |
+| Vidéo | 8 | 62 | 1,33 | 6,54 | 5,28 | 5,18 | −1,26 | −1,36 |
+| Lidar | 1 | 308 | 1,57 | 2,55 | 2,71 | 2,65 | +0,15 | +0,10 |
+| Lidar | 2 | 316 | 1,61 | 2,65 | 2,76 | 2,69 | +0,10 | +0,04 |
+| Lidar | 4 | 316 | 1,69 | 2,71 | 2,86 | 2,80 | +0,15 | +0,09 |
+| Lidar | 8 | 308 | 1,60 | 2,79 | 2,98 | 2,92 | +0,19 | +0,13 |
+| Audio | 8 | 257 | 1,41 | 6,69 | 4,88 | 4,74 | −1,81 | −1,95 |
+| Audio | 16 | 257 | 1,86 | 6,45 | 4,69 | 4,59 | −1,75 | −1,86 |
+| Audio | 32 | 255 | 1,56 | 6,48 | 4,48 | 4,41 | −1,99 | −2,07 |
+| Audio | 64 | 253 | 1,72 | 6,04 | 4,38 | 4,30 | −1,66 | −1,74 |
+| Contrôle | 2 | 70 | 1,31 | 7,54 | 5,74 | 5,54 | −1,81 | −2,01 |
+| Contrôle | 4 | 70 | 1,26 | 7,85 | 5,72 | 5,52 | −2,13 | −2,33 |
+| Contrôle | 8 | 70 | 1,31 | 7,79 | 5,71 | 5,52 | −2,08 | −2,27 |
+| Contrôle | 16 | 70 | 1,19 | 7,65 | 5,66 | 5,51 | −1,99 | −2,14 |
+| Contrôle | 32 | 70 | 1,16 | 7,66 | 5,63 | 5,52 | −2,03 | −2,14 |
+| Contrôle | 64 | 66 | 0,96 | 7,71 | 5,70 | 5,49 | −2,02 | −2,22 |
+
+![Gain par modalité et facteur](./fig_scale_grid.png)
+
+**Figure — Seul le lidar dépasse le plancher unigramme sur les lignes non vues (bleu) ; les autres modalités non (rouge). Entrée `scale_grid`.** *(Source : [`fig_scale_grid.pdf`](./fig_scale_grid.pdf))*
 
 ---
 

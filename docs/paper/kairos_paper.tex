@@ -72,19 +72,20 @@
 raw bytes from six modalities and lets a learned PyramidalCodec group them: it encodes the sequence
 into parallel views at several patch sizes, runs a Transformer-like backbone on them and decodes back to bytes.
 The backbone combines bidirectional gated-DeltaNet and window attention with sparse Mixture-of-Experts, and is
-trained by denoising. We ask whether this assembly optimizes before asking whether it is useful.
-\textbf{Methods:} Seeded memorization tests on one repeated sentence (2--8M parameters), then, on real rows
-(3.8M parameters), one-example memorization of each modality and a short multimodal training pilot.
-\textbf{Results:} Codec variants, which also differ in size, give the largest differences: after 600 steps the
-mean minimum loss goes from 0.017 (patch, 4.9M parameters) to 0.273 (depthwise convolution, 2.0M).
-The hybrid attention is not separable from
-window attention alone. Short examples of every modality can be memorized (audio at one scale factor excepted).
-In the pilot, unseen rows stay near a unigram predictor.
-\textbf{Conclusions:} The implementation optimizes. These checks show neither generalization nor superiority
-over tokenizer-based models; the 200M/25M sizing is analytical.
+trained by denoising. This work examines whether the assembled architecture can be optimized, a prerequisite to
+assessing its usefulness.
+\textbf{Methods:} Overfitting tests on one repeated sentence (2--8M parameters) and on a few real rows per
+modality (4.1M) verify optimization and are not intended to measure generalization; a short pilot tracks the loss
+on unseen rows. All tests were rerun after three corrections: residual codec mixers, absolute positions and an
+untied output head.
+\textbf{Results:} The corrections accelerate memorization (59 against 212 steps to a loss of 1 on the baseline) to
+the point that most tests saturate. Loss on unseen data does not improve: in the pilot it rises from 4.30 to 4.98
+while the training loss falls from 4.14 to 3.88.
+\textbf{Conclusions:} The corrected implementation can be optimized efficiently. Generalization is not
+demonstrated and is left to the pretraining run, which is not yet complete. The 200M/25M sizing is analytical.
 \end{abstract}
 
-\begin{figure}[htbp]
+\begin{figure}[h!]
     \centering
     \includegraphics[width=\linewidth]{kairos_architecture.pdf}
     \caption{Kairos data and training flow. Every modality becomes one byte stream (\S\ref{sec:tokenizer}); one masking mechanism serves the three curriculum stages.}
@@ -104,20 +105,23 @@ modeling~\citep{devlin2018bert}. It also drops the subword
 tokenizer~\citep{xue2022byt5,yu2023megabyte,pagnoni2024blt}, extending to six modalities an idea first
 explored on two~\citep{furfaro2024pixelbytes}.
 
-\textbf{Research question:} can this combination drive the denoising loss of a fixed byte string to near
-zero, and which design choices change how fast? Memorization is necessary, not sufficient.
-
-\textbf{Short answer:} yes, on memorization tasks. Codec variants change the speed the most, several other
-choices show no measurable effect, and generalization is not yet shown.
+This work addresses two questions: can this combination drive the denoising loss of a fixed byte sequence close to
+zero, and which design choices govern the speed at which it does so? The experiments are deliberate overfitting
+tests. Fitting one sentence or a few rows checks that gradients reach all components and that the model has
+sufficient capacity; no generalization is expected from such a protocol, and faster fitting may coincide with a
+higher loss on unseen passages. Generalization is assessed separately, by pilot and full pretraining runs. The
+corrected model memorizes these sets rapidly (\S\ref{sec:fixes}), so that most tests saturate; generalization
+remains to be demonstrated.
 
 \textbf{Contributions:}
 \begin{enumerate}
   \item A PyramidalCodec that wraps parallel backbones and is the single interface between raw bytes and them
         (\S\ref{sec:codec}).
   \item The architecture, specified from its implementation (Figure~\ref{fig:architecture_overview}, \S\ref{sec:model}).
-  \item Seeded convergence tests of codec, attention and training choices, and one-example tests of every
+  \item Seeded convergence tests of codec, attention and training choices, a patch-size sweep, and one-example tests of every
         modality and scale factor (\S\ref{sec:results}).
-  \item A case where a clear single-run effect does not survive controls (\S\ref{sec:qkv-sharing}).
+  \item A single-run effect that is not reproduced under controls (\S\ref{sec:qkv-sharing}).
+  \item An ablation of three implementation corrections and of their effect on memorization and on unseen text (\S\ref{sec:fixes}).
 \end{enumerate}
 
 \section{Related Work}
@@ -126,13 +130,17 @@ choices show no measurable effect, and generalization is not yet shown.
 gated delta rule~\citep{yang2024deltanet,yang2024gateddeltanet} and a sliding
 window~\citep{beltagy2020longformer,jiang2023mistral} with rotary embeddings~\citep{su2021roformer}, both
 bidirectional, coupled by shared projections as in TPTT~\citep{furfaro2025tptt}. Grouped-query
-attention~\citep{ainslie2023gqa} is supported but not exercised.
+attention~\citep{ainslie2023gqa} is supported but not exercised. Mixture-of-Depths~\citep{raposo2024mod}
+learns which positions receive computation in each layer; the Kairos scale router instead selects scales from
+the modality.
 
 \paragraph{Byte-level and hierarchical models.} ByT5~\citep{xue2022byt5} removes the subword tokenizer.
 MegaByte~\citep{yu2023megabyte} and the Byte Latent Transformer~\citep{pagnoni2024blt} group bytes into
 patches, Hourglass Transformers~\citep{nawrot2022hourglass} shorten and re-expand the sequence, and
 Perceiver~IO~\citep{jaegle2022perceiverio} reads raw inputs into a latent array. Kairos instead processes
-several patch scales of one sequence in parallel; unlike Next-Concept Modeling~\citep{kumbong2026ncm}, it
+several patch scales of one sequence in parallel. H-Net~\citep{hwang2025hnet} learns content-dependent chunk
+boundaries end to end, and Bolmo~\citep{minixhofer2025bolmo} converts subword models into byte-level ones with
+learned patch boundaries, at a scale (1B and 7B) far beyond ours; Kairos uses fixed patch sizes; unlike Next-Concept Modeling~\citep{kumbong2026ncm}, it
 does not quantize them.
 
 \paragraph{Diffusion, flow matching and training.} The corruption follows the uniform transition of
@@ -156,7 +164,8 @@ gating~\citep{qiu2025gated}; its authors report a loss on par with Full AttnRes 
 Kairos implements none of the three.
 
 \paragraph{Positioning.} Our main contribution is the PyramidalCodec. Multi-scale language models exist:
-\citet{subramanian2020multiscale} learn text representations at several scales, and MegaByte groups bytes into
+\citet{subramanian2020multiscale} learn text representations at several scales, the Hierarchical Reasoning
+Model~\citep{wang2025hrm} couples recurrent modules running at two time scales, and MegaByte groups bytes into
 patches. The codec differs in its design: it reads one multimodal byte stream as parallel views, wraps a
 backbone around each scale, routes each modality to a subset of scales and fuses them back to bytes. We are not
 aware of a prior model with this combination, although we made no systematic literature search. The other
@@ -197,7 +206,7 @@ Lidar & $(x,y,z,\text{intensity})$, 2 bytes each & \texttt{<PTSEP>} every 32 poi
 Control & action and state, 2 bytes each, interleaved & \texttt{<OBS>} for state-only & 4 \\
 \bottomrule
 \end{tabular}
-\caption{Byte serialization per modality (\texttt{kairos/tokenizer.py}); the control format follows~\citet{furfaro2024pixelbytes}.}
+\caption{Byte serialization per modality; the control format follows~\citet{furfaro2024pixelbytes}.}
 \label{tab:tokenizer}
 
 \end{table}
@@ -213,9 +222,11 @@ embeddings, wraps one Transformer-like backbone per scale, and decodes back to b
 tokenizers, embeddings and encoder/decoders of a usual multimodal pipeline. No
 tokenizer-based or codec-free baseline is compared yet, so its benefit remains to be shown.
 
-Token and family embeddings are fused linearly; the tied output head predicts both. The codec
+Token and family embeddings are fused linearly, rescaled to unit root mean square, and added to a learned
+absolute position embedding; an output head with its own weights (not tied to the input embedding) predicts
+both. The codec
 (Figure~\ref{fig:codec}) builds $S$ views with patch sizes $p_s=\text{stride}^s$. A shared low-rank mixer
-($r=\max(8,d/4)$) is followed, per scale, by a strided grouped convolution (depthwise by default), or in
+($r=\max(8,d/4)$), residual like every codec mixer ($x+\mathrm{mixer}(x)$), is followed, per scale, by a strided grouped convolution (depthwise by default), or in
 \texttt{patch} mode by one tied \texttt{Linear}. Each scale runs through its own or a shared backbone, and a
 router sends each modality to a subset of scales. Decoded scales are concatenated and fused.
 
@@ -278,7 +289,7 @@ $(p_{\max},\alpha)=(0.3,0)$ (MAE) through a linear transition to $(1,1)$ (diffus
 
 
 Three scales are kept apart (Table~\ref{tab:configs}). Ablations run \texttt{kairos overfit} on
-\texttt{configs/ablations/} (\texttt{kairos==0.4.1.dev46}, \texttt{torch==2.14.0}, CPU): 16 copies of one
+\texttt{configs/ablations/} (\texttt{torch==2.16.0}, CPU): 16 copies of one
 440-byte sentence cut to 128 tokens, batch 4, 600 steps, $p_{\max}=0.3$, no reweighting, window $w=128$
 (global at the finest scale). \emph{Min.\ loss} is the lowest per-step training loss. Training and evaluation
 data coincide: this measures memorization speed. Seeds are 0, 1, 2 or more; $\pm$ is the sample standard
@@ -299,29 +310,60 @@ AttnRes block size & 1 & 4 & -- \\
 Feed-forward & dense, $I=2048$ & 7 routed ($k=1$) $+$ 1 shared, $I=544$ & 32 routed ($k=4$) \\
 Backbone shared across scales & no & yes & -- \\
 Memory gate & off & on & -- \\
-$N_{\text{total}}$ & 1.98M & 3.82M (measured) & 200M \\
-$N_{\text{act}}$ & $N_{\text{total}}$ & 1.31M ($N_{\text{total}}-2.51$M, Eq.~\ref{eq:active}) & 25M \\
+$N_{\text{total}}$ & 2.26M & 4.07M (measured) & 200M \\
+$N_{\text{act}}$ & $N_{\text{total}}$ & 1.56M ($N_{\text{total}}-2.51$M, Eq.~\ref{eq:active}) & 25M \\
 Training data & 16 identical sentences, 600 steps & sanity checks & 30B tokens (budget) \\
 \bottomrule
 \end{tabular}
-\caption{The three scales. Ablation results do not transfer automatically to the notebook configuration (\texttt{notebook/kairos\_pretraining.py}); the target was never instantiated.}
+\caption{The three scales. Ablation results do not transfer automatically to the notebook configuration (\texttt{configs/pretrain\_real.yaml}); the target was never instantiated.}
 \label{tab:configs}
 \end{table}
 
 \section{Results}
 \label{sec:results}
 
-The results answer four questions in turn: which design choices matter (5.1, 5.2), can a clear effect be
-trusted (5.3), can real data be memorized (5.4), and what happens in a first multimodal training (5.5).
+We first quantify the effect of the three corrections, then compare design choices, examine the reproducibility of
+one observed effect, and report memorization and pilot experiments on real multimodal data. Unless stated
+otherwise, results are obtained with the corrected model.
+
+\subsection{Effect of the implementation corrections}
+\label{sec:fixes}
+
+The previous version of this work used codec mixers without a residual path, no absolute position encoding and a
+tied output head. Table~\ref{tab:fixes} reports an ablation in which each correction is removed in turn. Jointly,
+they reduce the number of steps required for memorization from 212 to 59; removing either the residual mixers or
+the positions forfeits part of this gain. Untying the head involves a trade-off: memorization is faster than with
+a tied head (59 against 101 steps), whereas the loss on unseen passages is higher for all four seeds (3.68 against
+3.44). The results reported here use the untied head; the training configurations in the repository have since
+reverted to the tied head.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{lrr}
+\toprule
+Model & Steps to loss $\le 1$ & Unseen CE \\
+\midrule
+Before the corrections & $212 \pm 17$ & $3.50 \pm 0.03$ \\
+All three corrections & $59 \pm 3$ & $3.68 \pm 0.10$ \\
+Without residual mixers & $92 \pm 8$ & $3.56 \pm 0.02$ \\
+Without absolute positions & $141 \pm 20$ & $3.55 \pm 0.02$ \\
+With a tied head & $101 \pm 3$ & $3.44 \pm 0.03$ \\
+\bottomrule
+\end{tabular}
+\caption{Faster memorization does not mean better prediction of unseen text (mean $\pm$ sd, four seeds; 600 steps on 16 examples, and 1000 steps on 48 passages with 24 held out). Entry names: \texttt{ablation}, \texttt{ablation\_unseen}.}
+\label{tab:fixes}
+\end{table}
+
 
 \subsection{Codec and attention}
 
 
-\textbf{Takeaway: the codec variant changes memorization speed the most.} The ranking
-(Table~\ref{tab:seeds}) is the same on every seed, but the faster codecs also have more parameters. \texttt{liz2} and SWA alone are not
-separable: \texttt{liz2} is lower on three seeds of five. The single-run sweeps (Table~\ref{tab:sweeps}) are
-indicative only: the seed spread is large, and longer sequences hold more copies of the sentence to recover
-from context.
+Codec variants differ in memorization speed, although much less than before the corrections. Patch and
+multi-channel convolutional codecs reach a loss of 1 in 40 to 45 steps and the depthwise codec in 59
+(Table~\ref{tab:seeds}), compared with 86 to 178 and 232 in the previous version (the
+ablation of Table~\ref{tab:fixes}, a separate four-seed rerun of the earlier baseline, gives 212). The faster codecs also have more parameters.
+\texttt{liz2} and SWA alone are not clearly separated (59 against 62 steps).
 
 \begin{table}[htbp]
 \centering
@@ -331,55 +373,82 @@ from context.
 \toprule
 Configuration & Seeds & Min.\ loss (mean $\pm$ sd) & Last-100 mean & Steps to $\le 1$ & Params \\
 \midrule
-\texttt{liz2}, depthwise codec (baseline) & 5 & $0.273 \pm 0.309$ & 0.387 & 232 & 1.98M \\
-\texttt{vanilla} (SWA only), depthwise codec & 5 & $0.336 \pm 0.177$ & 0.607 & 273 & 1.81M \\
-\texttt{conv} codec, 8 channels per group & 5 & $0.054 \pm 0.018$ & 0.067 & 178 & 2.50M \\
-\texttt{conv} codec, dense (64 channels per group) & 3 & $0.024 \pm 0.001$ & 0.028 & 112 & 8.10M \\
-\texttt{patch} codec (one \texttt{Linear} per scale) & 3 & $0.017 \pm 0.001$ & 0.019 & 86 & 4.93M \\
+\texttt{liz2}, depthwise codec (baseline) & 5 & $0.0069 \pm 0.0002$ & 0.0080 & 59 & 2.26M \\
+\texttt{vanilla} (SWA only), depthwise codec & 5 & $0.0072 \pm 0.0003$ & 0.0085 & 62 & 2.09M \\
+\texttt{conv} codec, 8 channels per group & 5 & $0.0069 \pm 0.0002$ & 0.0077 & 45 & 2.78M \\
+\texttt{conv} codec, dense (64 channels per group) & 3 & $0.0059 \pm 0.0002$ & 0.0066 & 40 & 8.38M \\
+\texttt{patch} codec (one \texttt{Linear} per scale) & 3 & $0.0050 \pm 0.0003$ & 0.0056 & 45 & 5.21M \\
 \bottomrule
 \end{tabular}
-\caption{Codec variants differ most, in speed and in size; 8 channels per group is the compromise used by the notebook (seeds 0--4, or 0--2 for the two largest; 600 steps; \nolinkurl{docs/experiments/ablations_codec_attention.md}, \S12).}
+\caption{Speed separates the codecs; the final loss hardly does (seeds 0--4, or 0--2 for the two largest; 600 steps). Entry \texttt{tables}.}
 \label{tab:seeds}
 \end{table}
+
+Single-run sweeps (Table~\ref{tab:sweeps}) show saturation: the minimum loss is close to 0.01 for all settings
+trained for 600 steps, and most reach a loss of 1 after about 59 steps. The largest deviations are observed for
+batch size 1 (95 steps) and the shortest sequences (72 steps). With one run per setting, these sweeps do not
+support a ranking.
 
 \begin{table}[htbp]
 \centering
 \small
-\begin{tabular}{p{4.6cm}p{9.6cm}}
+\begin{tabular}{ll}
 \toprule
-Factor (base configuration) & Min.\ loss by setting (single run) \\
+Factor & Setting: steps to loss $\le 1$ (reference CE) \\
 \midrule
-Depth $n_{\text{layers}}$ (\texttt{liz2} baseline) & 1: 0.227;\ 2: 0.843;\ 4: 0.368;\ 8$^{\dagger}$: 1.228 \\
-MoE routing, 7 experts & top-1: 0.281;\ top-2: 0.272 \\
-Reweighting clip $c$ (diffusion regime, \texttt{conv}, 8 channels per group) & $c=3$: 0.139;\ $c=30$: 0.249 \\
-AttnRes block size (4 layers) & 4: 0.386;\ 8: 0.386;\ 16: 0.386 \\
-Codec scales $S$ & 2: 0.430;\ 3: 0.308;\ 4: 0.227 \\
-Sequence length (tokens) & 64: 1.129;\ 128: 0.227;\ 256: 0.035 \\
-Batch size & 1: 0.890;\ 4: 0.227;\ 16 (whole set): 0.032 \\
+Depth (layers) & 1: 59 (0.094); 2: 59 (0.112); 4: 59 (0.151); 8$^\dagger$: 54 (0.101) \\
+MoE routing, 7 experts & top-1: 59 (0.113); top-2: 59 (0.123) \\
+Reweighting clip $c$ & 3: 44 (0.062); 30: 44 (0.064) \\
+AttnRes block size & 4: 59 (0.098); 8: 59 (0.098); 16: 59 (0.098) \\
+Codec scales $S$ & 2: 63 (0.095); 3: 59 (0.127); 4: 59 (0.094) \\
+Sequence length (tokens) & 64: 72 (0.224); 128: 59 (0.094); 256: 50 (0.008) \\
+Batch size & 1: 95 (0.094); 4: 59 (0.094); 16: 47 (0.151) \\
 \bottomrule
 \end{tabular}
-\caption{Single-run sweeps, min.\ loss. $^{\dagger}$300 steps.}
+\caption{Single-run sweeps around the baseline (600 steps; $^\dagger$300 steps). Entry \texttt{sweeps}.}
 \label{tab:sweeps}
 \end{table}
+
+\paragraph{Patch size.} A second sweep uses a single codec scale with patch size $P$, one real row per modality
+repeated 16 times, 600 steps at $10^{-3}$ and two seeds; the following row serves as unseen data. The patch size
+has a marked effect on the training loss (Figure~\ref{fig:stride}a; means over the last 100 steps). For text it is
+lowest at $P=3$ (0.01) and highest at $P=25$ (0.17). For image it is not monotonic: 0.05 at $P=3$, 1.68 at $P=5$,
+0.32 at $P=9$, 0.55 at $P=16$ and 2.38 at $P=25$, consistently on both seeds. The two best values are multiples of
+the three-byte RGB period, which suggests an alignment effect that five patch sizes cannot establish. Video favours
+small patches, lidar shows no monotonic trend, and audio is not fitted at any size (1.4 to 2.0).
+
+The cross-entropy under full-range masking, $p\sim U(0,1)$, lies far above the training loss
+(Figure~\ref{fig:stride}b), because training only masks $p\le0.3$; it measures extrapolation to heavier corruption
+rather than memorization. On the unseen row, the final loss stays above the unigram floor for every patch size
+(Figure~\ref{fig:stride}c).
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\linewidth]{fig_stride_sweep.pdf}
+    \caption{Patch size strongly affects fitting, not generalization (seed means; numbers: final values). Entry \texttt{stride}.}
+\label{fig:stride}
+\end{figure}
+
 
 \subsection{Objective, optimizer and curriculum}
 
 
-\textbf{Takeaway: changing how the model is trained brings no measurable memorization gain.} Flow matching,
-two other optimizer settings (tuned AdamW, Muon) and two noise-level samplings are not separated from the
-baseline over four seeds. On held-out text, flow matching is worse. The curriculum shows no benefit and its
-absence causes no instability: $0.126\pm0.102$ with it against $0.140\pm0.099$ without at $10^{-3}$, and
-$0.067\pm0.099$ against $0.082\pm0.106$ at $8\times10^{-3}$. A 12-step run cannot separate the memory gate
-variants. Details are in Appendix~\ref{sec:traindetails}.
+Changes to the training objective or optimizer yield no clear gain in memorization. Flow matching, tuned AdamW,
+Muon and two noise-level sampling schemes are not clearly separated from the baseline over four seeds; on held-out
+text, flow matching with a cubic path performs worse. Removing the curriculum causes no instability, with a loss of
+$0.057\pm0.048$ with it and $0.053\pm0.065$ without ($10^{-3}$). Details are given in
+Appendix~\ref{sec:traindetails}.
 
-\subsection{Shared versus separate QKV: a single-run effect that vanishes}
+\subsection{Shared versus separate QKV: a single-run effect that is not reproduced}
 \label{sec:qkv-sharing}
 
-Disabling sharing first raised the min.\ loss from $0.227$--$0.369$ to $0.610$--$0.858$. More steps or more
-diverse data close the gap, and freezing QKV reverses it (Table~\ref{tab:qkv-sharing}). Five seeded runs give
-$0.273 \pm 0.309$ (shared) against $0.179 \pm 0.098$ (separate): no replication. Similarly, \texttt{vanilla}
-matches \texttt{liz2} at 3\,000 steps ($0.0014$ against $0.0011$). Before reading a tiny-scale comparison, use
-several seeds, steps-to-threshold and controls on step budget and data.
+An initial run suggested that disabling projection sharing raises the minimum loss (from $0.227$--$0.369$ to
+$0.610$--$0.858$). The gap closes with more steps or more diverse data and reverses when QKV is frozen
+(Table~\ref{tab:qkv-sharing}). With the corrected model, five seeds give $0.0069 \pm 0.0002$ (shared) and
+$0.0068 \pm 0.0002$ (separate), both reaching a loss of 1 in 59 steps. The controls of
+Table~\ref{tab:qkv-sharing} predate the corrections, as does the observation that \texttt{vanilla} matches
+\texttt{liz2} at 3\,000 steps ($0.0014$ against $0.0011$). Comparisons at this scale therefore require several
+seeds, steps-to-threshold metrics and controls on step budget and data.
 
 \begin{table}[htbp]
 \centering
@@ -394,19 +463,19 @@ Check & Shared & Separate & Outcome \\
 QKV frozen after step 100 & 0.705 & 0.521 & \textbf{gap reverses} \\
 \bottomrule
 \end{tabular}
-\caption{The apparent advantage of shared projections does not survive controls (\nolinkurl{docs/experiments/ablations_codec_attention.md}, \S7).}
+\caption{The apparent advantage of shared projections does not survive controls (before the corrections on \texttt{configs/ablations/diverse\_*.yaml} and variants).}
 \label{tab:qkv-sharing}
 \end{table}
 
 \FloatBarrier
 \subsection{Multimodal memorization}
 
-Can the network learn real rows of each modality by heart, one at a time and then together?
+We next test whether rows of real data can be memorized, first one per modality and then several.
 
 \paragraph{Data.} \texttt{keep-it-simple}~\citep{keepitsimple2026} (640{,}646 text rows) and
 \texttt{keep-it-simple-multimodal}~\citep{keepitsimplemm2026} (6{,}336 rows) form about 882{,}737 windows of
 1\,024 tokens, of which multimodal data is 0.6\% of tokens. Default scale factors cut an example into several
-windows, hence the adjusted ones (Table~\ref{tab:realtokens}). 
+windows; adjusted factors are therefore used (Table~\ref{tab:realtokens}). 
 
 \begin{table}[htbp]
 \centering
@@ -429,87 +498,59 @@ Control & 1\,100 & 1\,171 (2.0) & 659 (1.0) \\
 
 \paragraph{One example per modality.}
 
-
-The notebook configuration (3.8M) is trained on one real row per modality: 300 steps, batch 1, peak rate
+The notebook configuration (4.1M) is trained on one real row per modality: 300 steps, batch 1, peak rate
 $8\times10^{-3}$ with cosine decay, $p\in(\epsilon,1]$, $1/p$ weight clipped at 3. A \emph{scale factor} is the
-tokenizer downsampling, not a codec scale. At the adjusted factors only video is memorized, lidar nearly
-(Table~\ref{tab:overfitmm}). This is mostly a length effect: with every factor cropped to the same number of
-tokens, all runs memorize except audio at factor 32 (Figure~\ref{fig:overfitheat};
-Tables~\ref{tab:overfitscale}--\ref{tab:overfitspeed}). That exception recurs on a second crop (one seed).
-Text cropped to 300 tokens reaches $0.12$.
+tokenizer downsampling, not a codec scale. A run counts as memorized below 0.5 nat or 10\% of its starting loss.
+At the adjusted factors all six modalities are memorized, with random-byte and \texttt{<MASK>} corruption on two
+seeds (before the corrections: video only). Over all scale factors at full length, only the longest image and audio examples are not memorized (Table~\ref{tab:overfitscale}, Figure~\ref{fig:overfitheat}). Cropped to equal length, every
+factor is memorized, and the earlier exception of audio at factor 32 is gone.
 
-A coarse factor is easier partly because it keeps less: on this audio example the downsampled signal has at
-most 0.4\,dB of signal-to-noise ratio, against 3.4 to 29.8\,dB for control. Cross-entropies are therefore not
-comparable across factors, and these tests do not select a factor.
+Coarse factors also discard more of the signal: on this audio example the downsampled signal has at most 0.4\,dB of
+signal-to-noise ratio, against 3.4 to 29.8\,dB for control. Cross-entropies are therefore not comparable across
+factors, and these tests do not select a factor.
 
-\begin{table}[htbp]
-\centering
-\small
-\begin{tabular}{lrrrrr}
-\toprule
-Modality & Factor & Tokens of the modality & Random byte & \texttt{<MASK>} & Memorized \\
-\midrule
-Text & -- & 895 & 1.69 & 1.59 & no \\
-Image & 2 & 786 & 2.16 & 2.12 & no \\
-Audio & 32 & 503 & 2.07 & 1.28 & no \\
-Control & 8 & 514 & 1.69 & 1.26 & no \\
-Lidar & 4 & 605 & 0.81 & 0.58 & almost \\
-Video & 4 & 320 & 0.06 & 0.28 & yes \\
-\bottomrule
-\end{tabular}
-\caption{At full length only video is memorized (final CE, mean of two seeds, start $\approx5.67$; memorized: below 0.5 nat or 10\% of the start for both corruptions).}
-\label{tab:overfitmm}
-\end{table}
 
-\begin{figure}[htbp]
-    \centering
-    \includegraphics[width=\linewidth]{fig_overfit_heatmap.pdf}
-    \caption{At equal length (right) almost every factor is memorized, unlike at full length (left). One seed. The video factor 6 spike at step 150 is a transient divergence.}
-\label{fig:overfitheat}
-\end{figure}
-
-\paragraph{More examples.} Memorization slows as rows per modality increase (Figure~\ref{fig:memscale},
-Table~\ref{tab:memscale}). Alone, a row reaches below 0.14; two rows sharing a window learn more slowly, and
-four times the steps closes the gap (Table~\ref{tab:memiso}). Rows and modality count are not yet separated.
+\paragraph{More examples.} Memorization slows as the number of rows per modality increases (Figure~\ref{fig:memscale},
+Table~\ref{tab:memscale}). The tests saturate for one or two rows: two text rows, or one text and one image row,
+sharing a window reach below 0.001 in 300 steps on three seeds, like a row trained alone. The earlier slowdown
+from sharing a window has disappeared.
 
 \begin{figure}[htbp]
     \centering
     \includegraphics[width=\linewidth]{fig_memorization_scaling.pdf}
-    \caption{More rows per modality means slower memorization at equal passes (one seed; dotted: $\ln 290$).}
+    \caption{More rows per modality slow memorization at an equal number of passes (one seed; dotted: $\ln 290$). Entry \texttt{memscale}.}
 \label{fig:memscale}
 \end{figure}
 
 \begin{table}[htbp]
 \centering
 \small
-\begin{tabular}{lrrr}
+\begin{tabular}{rrrrrrr}
 \toprule
-Case & Steps & Seeds & Training CE: mean (range) \\
+Rows & Windows & All & Text & Image & Video & Audio \\
 \midrule
-Text alone & 300 & 3 & 0.003 (0.002--0.005) \\
-Image alone (factor 2) & 300 & 3 & 0.044 (0.007--0.076) \\
-Audio alone (factor 16) & 300 & 3 & 0.028 (0.005--0.062) \\
-Audio alone (factor 32) & 300 & 3 & 0.081 (0.003--0.135) \\
-Two text rows (text) & 300 & 3 & 0.300 (0.163--0.560) \\
-Text + image (text) & 300 & 3 & 0.393 (0.149--0.516) \\
-Text + image (image) & 300 & 3 & 0.068 (0.058--0.077) \\
-Text + image, 4x the passes (text) & 1200 & 3 & 0.005 (0.001--0.013) \\
-Text + image, 4x the passes (image) & 1200 & 3 & 0.031 (0.001--0.064) \\
+1 & 2 & 0.002 & 0.003 & 0.001 & 0.003 & 0.001 \\
+2 & 3 & 0.042 & 0.018 & 0.001 & 0.025 & 0.007 \\
+4 & 5 & 0.151 & 0.154 & 0.012 & 0.072 & 0.005 \\
+8 & 11 & 0.429 & 0.422 & 0.448 & 0.071 & 0.086 \\
 \bottomrule
 \end{tabular}
-\caption{Sharing a window slows memorization, and more passes recover it (about 128 tokens per row, batch 1).}
-\label{tab:memiso}
+\caption{Training CE after about 300 passes, by rows per modality.}
+\label{tab:memscale}
 \end{table}
 
 \FloatBarrier
 \subsection{Multimodal training pilot}
 
-The pilot prepares training on the full datasets: does the loss move on unseen rows, and which schedule and budget should the full run use? A first 30-step start does not validate a
-learning rate (Table~\ref{tab:realstart}).
+The pilot informs the configuration of training on the full datasets, namely the behaviour of the loss on unseen
+rows, the schedule and the step budget. A start of about 30 steps is insufficient to select a learning rate
+(Table~\ref{tab:realstart}).
 
-\paragraph{Learning curves.} After 400 steps on 8 rows per modality, unseen rows stay near the unigram level
-(Table~\ref{tab:curves}). Only image beats the training-window floor, and only by $0.09$ nats against a floor
-fitted on 200 rows. Video falls below the floor on training rows only, compatible with memorization.
+\paragraph{Learning curves.} After 400 steps on 8 rows per modality, the corrected model fits the training rows
+better than before (4.14 to 3.88) and predicts unseen rows worse (4.30 to 4.98, Table~\ref{tab:curves}). No
+modality's unseen loss is below its unigram floor. The control loss exceeds that of a uniform prediction ($\ln 290\approx5.67$), including on training rows; the
+cause has not been identified. Given the small scale of this pilot and the absence of a per-correction ablation on
+real rows, no causal attribution is made.
 
 \begin{table}[htbp]
 \centering
@@ -518,35 +559,36 @@ fitted on 200 rows. Video falls below the floor on training rows only, compatibl
 \toprule
 Modality & Training CE & Unseen CE & Floor & Floor, 200 rows \\
 \midrule
-All & 4.14 (4.12--4.17) & 4.30 (4.24--4.35) & --- & --- \\
-Text & 3.50 (3.46--3.52) & 3.48 (3.46--3.50) & 3.47 & 3.25 \\
-Image & 5.35 (5.33--5.36) & 4.99 (4.72--5.13) & 5.41 & 5.08 \\
-Video & 4.83 (4.82--4.84) & 5.44 (5.43--5.47) & 5.33 & 5.30 \\
-Audio & 4.51 (4.48--4.57) & 4.60 (4.53--4.68) & 4.40 & 4.43 \\
-Lidar & 2.91 (2.90--2.93) & 2.99 (2.98--3.01) & 2.91 & 2.88 \\
-Control & 5.62 (5.60--5.63) & 5.64 (5.63--5.65) & 5.55 & 5.51 \\
+All & 3.88 (3.77--3.99) & 4.98 (4.91--5.02) & --- & --- \\
+Text & 2.99 (2.95--3.01) & 3.93 (3.90--3.96) & 3.46 & 3.25 \\
+Image & 4.62 (4.54--4.69) & 5.46 (5.38--5.53) & 5.40 & 5.08 \\
+Video & 4.85 (4.68--5.07) & 5.71 (5.54--5.99) & 5.33 & 5.30 \\
+Audio & 3.74 (3.71--3.76) & 4.66 (4.60--4.71) & 4.41 & 4.43 \\
+Lidar & 2.97 (2.66--3.30) & 3.40 (3.18--3.66) & 2.91 & 2.88 \\
+Control & 6.59 (6.04--6.93) & 7.83 (7.65--8.03) & 5.55 & 5.51 \\
 \bottomrule
 \end{tabular}
-\caption{No clear generalization: CE at step 400, mean (range) over three seeds, against unigram floors.}
+\caption{No generalization: CE at step 400, mean (range) over three seeds, against unigram floors. Entry \texttt{curves}.}
 \label{tab:curves}
 \end{table}
 
-\paragraph{GPU pilots.} Two 1{,}764-step runs on an RTX 5060 Ti (batch 32, one seed each) compare pure
+\paragraph{GPU pilots (before the corrections).} Two 1{,}764-step runs on an RTX 5060 Ti (batch 32, one seed each) compare pure
 diffusion with the curriculum (Figure~\ref{fig:pilots}). Pure diffusion ends lower on held-out CE (3.97
-against 4.19), mainly through image, so the full run is diffusion-only (\texttt{configs/pretrain\_full.yaml}).
-At about 1.2\,s per step, one epoch (27{,}582 steps) takes about nine hours.
+against 4.19), mainly through image, and the full run is therefore configured as diffusion-only (\texttt{configs/pretrain\_full.yaml}).
+At about 1.2\,s per step, one epoch (27{,}582 steps) takes about nine hours. These runs were not repeated with the corrected model, and the pretraining run on the full datasets
+is not complete; its results are not part of this version.
 
 \begin{figure}[htbp]
     \centering
     \includegraphics[width=0.49\linewidth]{fig_pilot_train_loss.pdf}\hfill
     \includegraphics[width=0.49\linewidth]{fig_pilot_eval.pdf}\\[3pt]
     \includegraphics[width=\linewidth]{fig_pilot_modality_ce.pdf}
-    \caption{The curriculum brings no benefit and costs about one nat on image. Top: training and evaluation loss (stage-dependent for the curriculum). Bottom: held-out CE per modality.}
+    \caption{Before the corrections, the curriculum brought no benefit and cost about one nat on image. Top: training and evaluation loss (stage-dependent for the curriculum). Bottom: held-out CE per modality.}
 \label{fig:pilots}
 \end{figure}
 
-\paragraph{Scale factors.} In a 50-step equal-length grid every gain over the unigram floor is negative, so no
-factor can be chosen yet (Table~\ref{tab:scalegrid}).
+\paragraph{Scale factors.} In a 50-step equal-length grid, only lidar gains over the unigram floor on unseen rows
+(0.04 to 0.19 nat, one seed); the other modalities overfit, so no factor can be selected yet (Table~\ref{tab:scalegrid}, Figure~\ref{fig:scalegrid}).
 
 \section{Discussion}
 
@@ -563,43 +605,47 @@ T_{\min}=\frac{N_{\text{total}}}{N_{\text{act}}}\,\mathcal{I}^{\ast}.
 \label{eq:tmin}
 \end{equation}
 With vendor figures~\citep{nvidia2018t4,nvidia2020a100,nvidia2022h100}, this is 1.6k--2.4k tokens (T4, A100,
-H100) against 200--300 for a dense model: sparsity is not free on memory-limited hardware. Only weight traffic
-is counted (\texttt{scripts/experiments/roofline.py}).
+H100) against 200--300 for a dense model: sparsity therefore carries a cost on memory-limited hardware. Only weight traffic
+is counted.
 
 \paragraph{Toward a foundation model.}
 
-No result here supports generalization. The hypothesis is that denoising augments data through many
+None of the present results demonstrates generalization, and the corrections that accelerate memorization do not
+improve it. The hypothesis is that denoising augments data through many
 corruptions: diffusion language models can use repeated text better than autoregressive
 ones~\citep{prabhudesai2025dbar,ni2025superdata}, although the cause may be random masking
 itself~\citep{gao2025whatmakes}. These results concern text at larger scale.
 
 \paragraph{Limitations.} The benefit of the codec over a tokenizer or no codec is not measured. Tiny models; memorization on one sentence or a few rows; single-run sweeps; one seed
 for the scale grids and GPU pilots; minimum-of-noisy-loss metric; early QKV and sweep runs not
-bit-reproducible; no baseline model.
+bit-reproducible; no baseline model. The memorization tests show each sentence or row at a single alignment, so they do not
+distinguish recognizing content from recalling what stands at each position.
 
 \paragraph{Future work.}
 
-(i) A full pretraining run with held-out loss per modality against trivial baselines; (ii) a comparison in
+(i) Completing the pretraining run, with held-out loss per modality against trivial baselines, and deciding
+between the tied and untied heads on real rows; (ii) a comparison in
 bits per byte with Pythia-14M~\citep{biderman2023pythia} and an autoregressive model on the same data,
 reporting total, active and non-embedding parameters; (iii) seeded sweeps and curriculum control on diverse
 data; (iv) measured throughput against microbatch size to test Eq.~\ref{eq:tmin}; (v) the staged exploration
-of \texttt{make explore}.
+of the remaining training settings.
 
 \section{Conclusion}
 
-Reading bytes at several zoom levels is workable: Kairos optimizes at tiny scale and can memorize short examples of every modality. Example length matters more
-than the scale factor in these tests. The pilot shows no clear generalization, and the one striking
-architectural effect did not replicate. The next step is a full pretraining run with baselines.
+A codec reading bytes at several patch sizes, wrapped around parallel backbones, can be optimized at very small
+scale. With the three corrections, short examples of every modality are memorized quickly enough to saturate the
+tests, which establishes trainability only. The pilot shows no generalization, and faster memorization is
+accompanied by a higher loss on unseen data. The next step is to complete the pretraining run and compare it with
+baselines.
 
 \section*{Code and reproducibility}
 
-Code, configurations and logs are in the repository. Ablations:
-\texttt{kairos overfit configs/ablations/<name>.yaml --steps 600 --mask-p-max 0.3 --no-mask-reweight
---seed <n>}. One-example tests: \texttt{make overfit}, \texttt{make heatmaps}, \texttt{make overfit-report}.
-Pilot: \texttt{scripts/experiments/} (\texttt{run\_lr\_seeds.sh}, \texttt{run\_curve\_seeds.sh},
-\texttt{modality\_scale\_grid.py}, \texttt{memorization\_scaling.py}, \texttt{memorization\_isolation.py};
-plans in \texttt{pilot\_plans.py}); see \texttt{docs/TRAINING.md}. Results are in
-\nolinkurl{docs/experiments/results/}.
+Code, configurations and logs are in the repository. Every experiment is declared as an entry of
+\texttt{configs/paper\_v3.yaml}, named in the captions; other entries are \texttt{curriculum},
+\texttt{optimizers}, \texttt{overfit\_modality}, \texttt{overfit\_text\_crop} and \texttt{memiso}. Each entry lists
+its model settings, protocol and seeds, and is run with the repository's grid runner. The file was written after
+the runs to record their settings; the GPU pilots use \texttt{configs/pretrain\_full.yaml}. Results are in
+\nolinkurl{docs/experiments/results/}, and those of the previous version in \nolinkurl{docs/experiments/v2/}.
 
 \bibliographystyle{plainnat}
 \bibliography{kairos_references}
@@ -615,12 +661,12 @@ Codec (Algorithm~\ref{alg:codec}), residual aggregation (Algorithm~\ref{alg:attn
 \label{alg:codec}
 \begin{algorithmic}[1]
 \Require $x\in\mathbb{R}^{B\times L\times d}$; patch sizes $p_1,\ldots,p_S$; backbones $f_1,\ldots,f_S$
-\State $h\gets\text{Mixer}_{\text{pre}}(x)$ \Comment{shared channel mixing, computed once}
+\State $h\gets x+\text{Mixer}_{\text{pre}}(x)$ \Comment{shared channel mixing, computed once}
 \For{$s=1$ \textbf{to} $S$}
   \State $h_s\gets\text{GroupedConv1d}\big(\text{PadToMultiple}(h,p_s);\ \text{kernel}=\text{stride}=p_s\big)$
-  \State $z_s\gets\text{Mixer}_s(h_s)$ \Comment{$\lceil L/p_s\rceil$ positions}
+  \State $z_s\gets h_s+\text{Mixer}_s(h_s)$ \Comment{$\lceil L/p_s\rceil$ positions}
   \State $\tilde z_s\gets f_s(z_s)$ \Comment{active positions only, chosen by the scale router}
-  \State $u_s\gets\text{Trim}_L\big(\text{Mixer}'_s(\text{ConvTranspose1d}(\tilde z_s))\big)$
+  \State $v_s\gets\text{ConvTranspose1d}(\tilde z_s)$;\quad $u_s\gets\text{Trim}_L\big(v_s+\text{Mixer}'_s(v_s)\big)$
 \EndFor
 \State \Return $\text{Linear}_{Sd\to d}\big(\text{RMSNorm}(\text{concat}(u_1,\ldots,u_S))\big)$
 \end{algorithmic}
@@ -680,32 +726,30 @@ Protocol: 1800 steps on one sentence, four paired seeds, learning rates
 $10^{-3}$ and $8\times10^{-3}$, compared on a common plain cross-entropy (Table~\ref{tab:objective}).
 
 \textbf{Flow matching} (unweighted, linear or cubic path) is not separated from the $1/p$-weighted control on
-memorized data: paired differences $-0.008\pm0.065$ and $+0.005\pm0.085$ at $10^{-3}$, $-0.009\pm0.072$ and
-$-0.048\pm0.091$ at $8\times10^{-3}$. On 24 held-out passages (48 training, 1000 steps) both arms are worse on
-all seeds: $+0.032\pm0.009$ and $+0.077\pm0.010$, then $+0.084\pm0.019$ and $+0.214\pm0.123$. At
-$8\times10^{-3}$ their training cross-entropy on that task is lower ($-0.086\pm0.057$, $-0.161\pm0.144$), and
-all held-out values exceed an indicative unigram reference (3.446 nats). The entropy-bound sampler beats the
-flow-matching Euler sampler at $10^{-3}$; both saturate at $8\times10^{-3}$. The cause is not isolated.
+memorized data: paired differences $-0.040\pm0.067$ and $-0.017\pm0.053$. On 24 held-out passages (48 training,
+1000 steps) the linear path matches the control ($+0.007\pm0.024$) and the cubic path is worse on all seeds
+($+0.275\pm0.038$). All held-out values exceed an indicative unigram reference (3.446 nats). Only the rate
+$10^{-3}$ was rerun.
 
 \begin{table}[H]
 \centering
 \small
-\begin{tabular}{lrrrr}
+\begin{tabular}{lrr}
 \toprule
- & \multicolumn{2}{c}{Memorized subset} & \multicolumn{2}{c}{Held-out passages} \\
-Arm & $10^{-3}$ & $8\times10^{-3}$ & $10^{-3}$ & $8\times10^{-3}$ \\
+Arm & Memorized subset & Held-out passages \\
 \midrule
-Weighted $1/p$ (control) & $0.140 \pm 0.099$ & $0.082 \pm 0.106$ & $3.494 \pm 0.026$ & $3.591 \pm 0.045$ \\
-Flow matching, linear path & $0.132 \pm 0.137$ & $0.073 \pm 0.052$ & $3.526 \pm 0.025$ & $3.675 \pm 0.064$ \\
-Flow matching, cubic path & $0.145 \pm 0.078$ & $0.034 \pm 0.027$ & $3.571 \pm 0.030$ & $3.805 \pm 0.079$ \\
+Weighted $1/p$ (control) & $0.053 \pm 0.065$ & $3.685 \pm 0.102$ \\
+Flow matching, linear path & $0.012 \pm 0.017$ & $3.691 \pm 0.083$ \\
+Flow matching, cubic path & $0.036 \pm 0.029$ & $3.959 \pm 0.113$ \\
 \bottomrule
 \end{tabular}
-\caption{Flow matching brings no gain and widens the held-out gap (mean $\pm$ sd, four seeds; \nolinkurl{docs/experiments/ablations_codec_attention.md}, \S11).}
+\caption{Flow matching brings no clear gain (mean $\pm$ sd, four seeds, rate $10^{-3}$). Entry names: \texttt{flow}, \texttt{heldout}.}
 \label{tab:objective}
 \end{table}
 
-\textbf{Optimizer and noise sampling.} At $8\times10^{-3}$, selected for all three
-optimizers by a two-seed sweep, no arm is separated from AdamW (Table~\ref{tab:optarms}).
+\textbf{Optimizer and noise sampling.} A two-seed sweep selects $8\times10^{-3}$ for AdamW and Muon, and
+$3.2\times10^{-2}$, the edge of the grid, for tuned AdamW. Tuned AdamW ends lower on all four seeds by about one
+standard deviation; we do not consider this conclusive (Table~\ref{tab:optarms}).
 
 \begin{table}[H]
 \centering
@@ -715,14 +759,14 @@ optimizers by a two-seed sweep, no arm is separated from AdamW (Table~\ref{tab:o
 \toprule
 Arm & Seeds & Reference CE (mean $\pm$ sd) & Paired difference to AdamW \\
 \midrule
-AdamW & 4 & $0.082 \pm 0.106$ & --- \\
-AdamW (betas 0.9/0.95, decay 0.1, warmup) & 4 & $0.052 \pm 0.065$ & $-0.030 \pm 0.105$ (lower on 3/4) \\
-Muon on backbone matrices & 4 & $0.052 \pm 0.050$ & $-0.030 \pm 0.061$ (lower on 3/4) \\
-Stratified $t$ & 4 & $0.069 \pm 0.045$ & $-0.013 \pm 0.112$ (lower on 2/4) \\
-Antithetic $t$ & 4 & $0.136 \pm 0.124$ & $+0.054 \pm 0.159$ (lower on 2/4) \\
+AdamW & 4 & $0.079 \pm 0.053$ & --- \\
+AdamW (betas 0.9/0.95, decay 0.1, warmup) & 4 & $0.024 \pm 0.038$ & $-0.055 \pm 0.052$ (lower on 4/4) \\
+Muon on backbone matrices & 4 & $0.067 \pm 0.071$ & $-0.013 \pm 0.060$ (lower on 3/4) \\
+Stratified $t$ & 4 & $0.053 \pm 0.046$ & $-0.026 \pm 0.054$ (lower on 2/4) \\
+Antithetic $t$ & 4 & $0.068 \pm 0.047$ & $-0.011 \pm 0.082$ (lower on 2/4) \\
 \bottomrule
 \end{tabular}
-\caption{Every paired difference is smaller than its standard deviation (1800 steps; \nolinkurl{docs/experiments/training_algorithms.md}).}
+\caption{No setting is clearly better (1800 steps). Entry \texttt{optimizers\_final}.}
 \label{tab:optarms}
 \end{table}
 \FloatBarrier
@@ -735,42 +779,25 @@ Antithetic $t$ & 4 & $0.136 \pm 0.124$ & $+0.054 \pm 0.159$ (lower on 2/4) \\
 \toprule
 Modality & \multicolumn{6}{c}{Final cross-entropy by scale factor} \\
 \midrule
-Image & 1: 4.26 & 2: 2.05 & 3: 1.10 & 4: \textbf{0.02} & 6: \textbf{0.01} & \\
-Video & 2: 2.66 & 3: \textbf{0.50} & 4: \textbf{0.03} & 6: \textbf{0.01} & 8: \textbf{0.01} & \\
-Lidar & 1: 1.74 & 2: 1.79 & 4: 0.71 & 8: \textbf{0.07} & & \\
-Audio & 8: 3.83 & 16: 2.97 & 32: 1.94 & 64: \textbf{0.03} & & \\
-Control & 2: 4.06 & 4: 3.05 & 8: 1.52 & 16: 1.61 & 32: \textbf{0.09} & 64: \textbf{0.01} \\
+Image & 1: 1.32 & 2: \textbf{0.00} & 3: \textbf{0.00} & 4: \textbf{0.00} & 6: \textbf{0.00} &  \\
+Video & 2: \textbf{0.00} & 3: \textbf{0.00} & 4: \textbf{0.00} & 6: \textbf{0.00} & 8: \textbf{0.00} &  \\
+Lidar & 1: \textbf{0.11} & 2: \textbf{0.46} & 4: \textbf{0.00} & 8: \textbf{0.00} & &  \\
+Audio & 8: 2.18 & 16: \textbf{0.00} & 32: \textbf{0.00} & 64: \textbf{0.00} & &  \\
+Control & 2: \textbf{0.42} & 4: \textbf{0.30} & 8: \textbf{0.00} & 16: \textbf{0.00} & 32: \textbf{0.00} & 64: \textbf{0.00} \\
 \bottomrule
 \end{tabular}
-\caption{One example per scale factor at full length (random bytes, one seed, 300 steps); bold: memorized. Length grows as the factor gets finer.}
+\caption{One example per scale factor at full length (random bytes, seed 0, 300 steps); bold: memorized; 0.00: below 0.005.}
 \label{tab:overfitscale}
 \end{table}
 
-\begin{table}[htbp]
-\centering
-\small
-\begin{tabular}{lrrrrrrr}
-\toprule
-Modality & Tokens & \multicolumn{6}{c}{Final cross-entropy by scale factor (equal length)} \\
-\midrule
-Image & 116 & 1: 0.01 & 2: 0.01 & 3: 0.01 & 4: 0.05 & 6: 0.01 & \\
-Video & 64--95 & 2: 0.01 & 3: 0.01 & 4: 0.01 & 6: 0.01 & 8: 0.01 & \\
-Lidar & 308--316 & 1: 0.02 & 2: 0.05 & 4: 0.33 & 8: 0.07 & & \\
-Audio & 253--257 & 8: 0.56 & 16: 0.30 & 32: \textbf{2.25} & 64: 0.04 & & \\
-Control & 66--70 & 2: 0.01 & 4: 0.02 & 8: 0.01 & 16: 0.01 & 32: 0.02 & 64: 0.01 \\
-\bottomrule
-\end{tabular}
-\caption{Same, cropped to equal length: only audio at factor 32 fails.}
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{fig_overfit_heatmap.pdf}
+    \caption{Memorization is limited by example length: at full length (a) the longest examples are not fitted; at equal length (b) all factors are. One seed, random-byte corruption. Entry names: \texttt{overfit\_scale}, \texttt{overfit\_equal}.}
+\label{fig:overfitheat}
+\end{figure}
 
-\end{table}
 
-\begin{table}[htbp]
-\centering
-\small
-\input{tables/overfit_speed.tex}
-\caption{Steps to one half / one tenth of the initial CE at equal length (30-step resolution; ``--: not reached).}
-\label{tab:overfitspeed}
-\end{table}
 
 \begin{table}[htbp]
 \centering
@@ -781,31 +808,23 @@ Control & 66--70 & 2: 0.01 & 4: 0.02 & 8: 0.01 & 16: 0.01 & 32: 0.02 & 64: 0.01 
  & Held-out CE & \multicolumn{6}{c}{Training CE after, by modality} \\
 lr & mean (gap) & text & image & video & audio & lidar & control \\
 \midrule
-0.001 & 5.17 (0.05) & 4.87 & 5.54 & 5.49 & 5.25 & 4.97 & 5.74 \\
-0.003 & 4.72 (0.02) & 4.14 & 5.51 & 5.39 & 4.91 & 4.33 & 6.00 \\
-0.008 & 4.49 (0.05) & 3.80 & 5.58 & 5.39 & 4.69 & 3.49 & 6.28 \\
+0.001 & 5.02 (0.00) & 4.56 & 5.68 & 5.60 & 5.37 & 4.46 & 5.86 \\
+0.003 & 4.84 (0.16) & 3.86 & 5.94 & 5.83 & 5.48 & 4.64 & 6.35 \\
+0.008 & 4.91 (0.07) & 3.63 & 6.30 & 6.04 & 5.38 & 5.35 & 7.08 \\
 \bottomrule
 \end{tabular}
-\caption{Short start on real rows (33 steps, two seeds): held-out CE mean (gap between seeds) and training CE.}
+\caption{Short start on real rows (33 steps, two seeds): held-out CE mean (gap between seeds) and training CE. Entry \texttt{lr\_seeds}.}
 \label{tab:realstart}
 \end{table}
 
-\begin{table}[htbp]
-\centering
-\small
-\begin{tabular}{rrrrrrr}
-\toprule
-Rows & Windows & All & Text & Image & Video & Audio \\
-\midrule
-1 & 2 & 0.61 & 0.58 & 1.13 & 0.12 & 1.31 \\
-2 & 3 & 1.63 & 1.54 & 1.97 & 0.74 & 2.52 \\
-4 & 5 & 2.87 & 2.59 & 3.78 & 1.87 & 3.63 \\
-8 & 11 & 3.80 & 3.52 & 5.13 & 3.99 & 4.53 \\
-\bottomrule
-\end{tabular}
-\caption{Training CE after about 300 passes, by rows per modality.}
-\label{tab:memscale}
-\end{table}
+
+\FloatBarrier
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.7\linewidth]{fig_scale_grid.pdf}
+    \caption{Only lidar beats the unigram floor on unseen rows (blue); other modalities do not (red).}
+\label{fig:scalegrid}
+\end{figure}
 
 \begin{table}[htbp]
 \centering
@@ -816,34 +835,35 @@ Rows & Windows & All & Text & Image & Video & Audio \\
  & & & \multicolumn{2}{c}{CE at step 50} & \multicolumn{2}{c}{Floor} & \multicolumn{2}{c}{Gain} \\
 Modality & Factor & Tok./row & train & unseen & train & 200 & train & 200 \\
 \midrule
-Image & 1 & 116 & 4.86 & 6.17 & 5.68 & 5.48 & $-0.49$ & $-0.69$ \\
-Image & 2 & 116 & 4.84 & 5.87 & 5.53 & 5.46 & $-0.34$ & $-0.41$ \\
-Image & 3 & 116 & 4.76 & 6.01 & 5.54 & 5.47 & $-0.47$ & $-0.54$ \\
-Image & 4 & 116 & 4.73 & 6.09 & 5.55 & 5.41 & $-0.54$ & $-0.68$ \\
-Image & 6 & 116 & 5.11 & 6.34 & 5.63 & 5.41 & $-0.72$ & $-0.93$ \\
-Video & 2 & 62 & 3.98 & 6.16 & 5.00 & 4.74 & $-1.17$ & $-1.42$ \\
-Video & 3 & 62 & 4.20 & 6.19 & 5.11 & 4.83 & $-1.08$ & $-1.36$ \\
-Video & 4 & 62 & 4.39 & 6.19 & 5.27 & 5.10 & $-0.92$ & $-1.09$ \\
-Video & 6 & 62 & 4.31 & 6.13 & 5.29 & 5.20 & $-0.84$ & $-0.93$ \\
-Video & 8 & 62 & 4.41 & 6.40 & 5.28 & 5.18 & $-1.12$ & $-1.22$ \\
-Lidar & 1 & 308 & 2.46 & 2.72 & 2.71 & 2.65 & $-0.01$ & $-0.07$ \\
-Lidar & 2 & 316 & 2.53 & 2.83 & 2.76 & 2.69 & $-0.07$ & $-0.13$ \\
-Lidar & 4 & 316 & 2.66 & 2.91 & 2.86 & 2.80 & $-0.05$ & $-0.11$ \\
-Lidar & 8 & 308 & 2.77 & 3.01 & 2.98 & 2.92 & $-0.03$ & $-0.09$ \\
-Audio & 8 & 257 & 4.29 & 5.02 & 4.88 & 4.74 & $-0.14$ & $-0.28$ \\
-Audio & 16 & 257 & 4.10 & 4.75 & 4.69 & 4.59 & $-0.06$ & $-0.16$ \\
-Audio & 32 & 255 & 3.96 & 4.62 & 4.48 & 4.41 & $-0.14$ & $-0.22$ \\
-Audio & 64 & 253 & 3.87 & 4.45 & 4.38 & 4.30 & $-0.07$ & $-0.15$ \\
-Control & 2 & 70 & 4.83 & 6.38 & 5.74 & 5.54 & $-0.65$ & $-0.85$ \\
-Control & 4 & 70 & 4.74 & 6.48 & 5.72 & 5.52 & $-0.76$ & $-0.96$ \\
-Control & 8 & 70 & 4.75 & 6.45 & 5.71 & 5.52 & $-0.74$ & $-0.93$ \\
-Control & 16 & 70 & 4.85 & 6.18 & 5.66 & 5.51 & $-0.52$ & $-0.67$ \\
-Control & 32 & 70 & 4.94 & 6.16 & 5.63 & 5.52 & $-0.53$ & $-0.64$ \\
-Control & 64 & 66 & 4.92 & 6.38 & 5.70 & 5.49 & $-0.69$ & $-0.89$ \\
+Image & 1 & 116 & 1.73 & 7.00 & 5.68 & 5.48 & $-1.32$ & $-1.52$ \\
+Image & 2 & 116 & 1.69 & 6.87 & 5.53 & 5.46 & $-1.33$ & $-1.41$ \\
+Image & 3 & 116 & 1.62 & 6.93 & 5.54 & 5.47 & $-1.40$ & $-1.47$ \\
+Image & 4 & 116 & 1.60 & 6.96 & 5.55 & 5.41 & $-1.41$ & $-1.55$ \\
+Image & 6 & 116 & 1.76 & 7.12 & 5.63 & 5.41 & $-1.49$ & $-1.71$ \\
+Video & 2 & 62 & 0.81 & 6.70 & 5.00 & 4.74 & $-1.70$ & $-1.96$ \\
+Video & 3 & 62 & 0.98 & 6.68 & 5.11 & 4.83 & $-1.57$ & $-1.85$ \\
+Video & 4 & 62 & 0.99 & 6.55 & 5.27 & 5.10 & $-1.28$ & $-1.45$ \\
+Video & 6 & 62 & 0.91 & 6.81 & 5.29 & 5.20 & $-1.52$ & $-1.61$ \\
+Video & 8 & 62 & 1.33 & 6.54 & 5.28 & 5.18 & $-1.26$ & $-1.36$ \\
+Lidar & 1 & 308 & 1.57 & 2.55 & 2.71 & 2.65 & $+0.15$ & $+0.10$ \\
+Lidar & 2 & 316 & 1.61 & 2.65 & 2.76 & 2.69 & $+0.10$ & $+0.04$ \\
+Lidar & 4 & 316 & 1.69 & 2.71 & 2.86 & 2.80 & $+0.15$ & $+0.09$ \\
+Lidar & 8 & 308 & 1.60 & 2.79 & 2.98 & 2.92 & $+0.19$ & $+0.13$ \\
+Audio & 8 & 257 & 1.41 & 6.69 & 4.88 & 4.74 & $-1.81$ & $-1.95$ \\
+Audio & 16 & 257 & 1.86 & 6.45 & 4.69 & 4.59 & $-1.75$ & $-1.86$ \\
+Audio & 32 & 255 & 1.56 & 6.48 & 4.48 & 4.41 & $-1.99$ & $-2.07$ \\
+Audio & 64 & 253 & 1.72 & 6.04 & 4.38 & 4.30 & $-1.66$ & $-1.74$ \\
+Control & 2 & 70 & 1.31 & 7.54 & 5.74 & 5.54 & $-1.81$ & $-2.01$ \\
+Control & 4 & 70 & 1.26 & 7.85 & 5.72 & 5.52 & $-2.13$ & $-2.33$ \\
+Control & 8 & 70 & 1.31 & 7.79 & 5.71 & 5.52 & $-2.08$ & $-2.27$ \\
+Control & 16 & 70 & 1.19 & 7.65 & 5.66 & 5.51 & $-1.99$ & $-2.14$ \\
+Control & 32 & 70 & 1.16 & 7.66 & 5.63 & 5.52 & $-2.03$ & $-2.14$ \\
+Control & 64 & 66 & 0.96 & 7.71 & 5.70 & 5.49 & $-2.02$ & $-2.22$ \\
 \bottomrule
 \end{tabular}
-\caption{All gains are negative after 50 steps (equal length, one seed; floor fitted on training tokens or on up to 200 other rows).}
+\caption{Only lidar gains over the floor after 50 steps (equal length, one seed; floor fitted on training tokens or on up to 200 other rows). Entry \texttt{scale\_grid}.}
 \label{tab:scalegrid}
 \end{table}
+
 
 \end{document}

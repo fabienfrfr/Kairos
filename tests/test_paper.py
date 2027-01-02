@@ -45,7 +45,7 @@ def _bib_keys() -> set[str]:
 
 
 def _seed_rows() -> list[tuple[str, list[str], str, str]]:
-    section = _LOG.read_text(encoding="utf-8").split("## 12.")[1].split("## Takeaways")[0]
+    section = _LOG.read_text(encoding="utf-8").split("## 14.")[1]
     pattern = r"^\|\s*(.+?)\s*\|\s*(\d+)\s*\|\s*([\d., ]+?)\s*\|\s*([\d.]+) ± ([\d.]+)\s*\|"
     rows = []
     for line in section.splitlines():

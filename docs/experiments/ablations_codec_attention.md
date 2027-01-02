@@ -145,3 +145,15 @@ instability without the curriculum, contrary to the informal motivation in the p
 - None of this changes production defaults (`codec_mode="conv"`, `attn_type="liz2"`): tiny memorization checks, not generalization benchmarks.
 - Memory gate and `n_layers=8` remain inconclusive (too few steps / too little compute) — flagged, not resolved.
 - Flow arms (§11): no training-objective effect on memorization; on unseen passages the `1/p` control is slightly better (4/4 seeds); `generate()` is above `dfm_sample`.
+## 14. Codec and attention tables after the three model corrections
+
+Source: `results/tables.json` (600 steps, minimum loss).
+
+| Configuration | n | per-seed min loss | mean ± sd |
+|---|---:|---|---|
+| `baseline` | 5 | 0.00673, 0.00714, 0.00663, 0.00696, 0.00706 | 0.0069 ± 0.0002 |
+| `attn_vanilla` | 5 | 0.00709, 0.00764, 0.00691, 0.00702, 0.00712 | 0.0072 ± 0.0003 |
+| `codec_conv_cpg8` | 5 | 0.00692, 0.00715, 0.00675, 0.00700, 0.00662 | 0.0069 ± 0.0002 |
+| `codec_conv_dense` | 3 | 0.00576, 0.00602, 0.00605 | 0.0059 ± 0.0002 |
+| `codec_patch` | 3 | 0.00471, 0.00490, 0.00534 | 0.0050 ± 0.0003 |
+| `liz2_separate_qkv` | 5 | 0.00657, 0.00709, 0.00681, 0.00682, 0.00674 | 0.0068 ± 0.0002 |
